@@ -1,0 +1,6 @@
+node_modules/
+dist/
+target/
+models/
+.DS_Store
+*.local
