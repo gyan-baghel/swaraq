@@ -1,4 +1,4 @@
-mod audio;
+pub mod audio;
 mod dictation;
 mod insertion;
 mod transcribe;

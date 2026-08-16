@@ -250,14 +250,80 @@ fn name_of(device: &cpal::Device) -> Option<String> {
     device.description().ok().map(|d| d.name().to_string())
 }
 
+/// ALSA advertises every PCM plugin as an input device, so a raw enumeration
+/// offers the user entries like "Plugin for channel downmix" and "Rate
+/// Converter Plugin Using Libav/FFmpeg Library". None of them is a microphone.
+///
+/// Filtering by name is a heuristic, but the alternatives are worse: probing
+/// each device with `default_input_config()` makes JACK and OSS print connection
+/// failures to stderr every time the settings panel opens, and it does not even
+/// exclude the plugins, which answer perfectly well.
+#[cfg(target_os = "linux")]
+fn is_real_input(name: &str) -> bool {
+    const NOT_A_MICROPHONE: &[&str] = &[
+        "Plugin",
+        "Converter",
+        "Discard all samples",
+        "Default ALSA Output",
+        "Direct sample",
+        "Hardware device with all",
+        "Soundcard mixer",
+    ];
+    !NOT_A_MICROPHONE.iter().any(|marker| name.contains(marker))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn is_real_input(_name: &str) -> bool {
+    // WASAPI and CoreAudio enumerate actual endpoints, so nothing to filter.
+    true
+}
+
 /// Names of available input devices, for the settings picker.
 pub fn input_devices() -> Vec<String> {
     let host = cpal::default_host();
-    let mut names: Vec<String> = host
-        .input_devices()
-        .map(|devices| devices.filter_map(|d| name_of(&d)).collect())
-        .unwrap_or_default();
+    let Ok(devices) = host.input_devices() else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = devices
+        .filter_map(|d| name_of(&d))
+        .filter(|name| is_real_input(name))
+        .collect();
     names.sort();
     names.dedup();
     names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn alsa_plugins_are_not_offered_as_microphones() {
+        // Real entries seen on this machine.
+        assert!(is_real_input("sof-hda-dsp"));
+        assert!(is_real_input("PipeWire Sound Server"));
+        assert!(is_real_input("PulseAudio Sound Server"));
+
+        // ALSA PCM plugins, which answer `default_input_config()` perfectly
+        // well and are still not microphones.
+        assert!(!is_real_input(
+            "Plugin for channel downmix (stereo) with a simple spacialization"
+        ));
+        assert!(!is_real_input(
+            "Rate Converter Plugin Using Libav/FFmpeg Library"
+        ));
+        assert!(!is_real_input(
+            "Discard all samples (playback) or generate zero samples (capture)"
+        ));
+        assert!(!is_real_input(
+            "Default ALSA Output (currently PipeWire Media Server)"
+        ));
+    }
+
+    #[test]
+    #[cfg(not(target_os = "linux"))]
+    fn other_platforms_enumerate_real_endpoints() {
+        assert!(is_real_input("Microphone (Realtek Audio)"));
+    }
 }
