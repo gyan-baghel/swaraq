@@ -23,8 +23,8 @@
       {
         "label": "hud",
         "title": "Dictation",
-        "width": 460,
-        "height": 132,
+        "width": 380,
+        "height": 96,
         "resizable": false,
         "decorations": false,
         "transparent": true,

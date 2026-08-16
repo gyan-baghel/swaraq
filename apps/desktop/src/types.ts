@@ -17,6 +17,8 @@ export interface AppSettings {
   confirmDiscard: boolean;
   /** How dictated text reaches the focused app: paste the clipboard, or type it. */
   insertMethod: "paste" | "type";
+  /** Show the floating panel while dictating. */
+  showHud: boolean;
 }
 
 /** One entry in the downloadable model catalog, as reported by Rust. */
@@ -49,4 +51,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoCopy: false,
   confirmDiscard: true,
   insertMethod: "type",
+  showHud: true,
 };

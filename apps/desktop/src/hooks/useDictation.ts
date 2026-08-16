@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   currentMonitor,
   PhysicalPosition,
+  primaryMonitor,
   Window,
 } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,15 +13,34 @@ import {
 } from "../services/insertion";
 import type { AppSettings } from "../types";
 
-/** Sit the HUD above the taskbar, horizontally centred. */
+/** Distance from the bottom of the screen, in physical pixels. */
+const BOTTOM_MARGIN = 96;
+
+/**
+ * Park the HUD near the bottom of the screen, horizontally centred.
+ *
+ * `currentMonitor()` reports the monitor a window is *on*, and a window that
+ * has never been shown is on none — it returns null. Bailing out then left the
+ * window unpositioned, so the window manager placed it dead centre, right over
+ * whatever the user was looking at. Fall back to the primary monitor, which
+ * does not depend on the window being mapped.
+ *
+ * Positioning happens before `show()` so the panel appears where it belongs
+ * rather than appearing centred and then jumping.
+ */
 async function positionHud(hud: Window) {
-  const monitor = await currentMonitor();
-  if (!monitor) return;
+  const monitor = (await currentMonitor()) ?? (await primaryMonitor());
+  if (!monitor) {
+    console.warn("swaraq: no monitor reported; leaving the HUD where it is");
+    return;
+  }
   const size = await hud.outerSize();
   await hud.setPosition(
     new PhysicalPosition(
       Math.round(monitor.position.x + (monitor.size.width - size.width) / 2),
-      Math.round(monitor.position.y + monitor.size.height - size.height - 120),
+      Math.round(
+        monitor.position.y + monitor.size.height - size.height - BOTTOM_MARGIN,
+      ),
     ),
   );
 }
@@ -55,7 +75,7 @@ export function useDictation(settings: AppSettings) {
   const showHud = useCallback(async (visible: boolean) => {
     const hud = await Window.getByLabel("hud");
     if (!hud) return;
-    if (visible) {
+    if (visible && settingsRef.current.showHud !== false) {
       await positionHud(hud);
       await hud.show();
     } else {

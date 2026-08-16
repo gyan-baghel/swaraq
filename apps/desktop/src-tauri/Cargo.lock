@@ -4753,6 +4753,7 @@ dependencies = [
  "enigo",
  "evdev",
  "futures-util",
+ "gtk",
  "parakeet-rs",
  "reqwest 0.12.28",
  "rubato",

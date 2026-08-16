@@ -71,6 +71,50 @@ fn allow_microphone(_window: &tauri::WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Make the HUD float above other windows without ever taking focus.
+///
+/// The panel appears while the user is typing into someone else's window, so it
+/// must never become the focus target — otherwise the dictated text lands in
+/// the panel instead of at their cursor, and their typing is interrupted.
+///
+/// Tauri's `focusable: false` is **not sufficient on its own**. It maps to
+/// `tao`'s `set_accept_focus` (see tao-0.35.3 linux/window.rs:579) and nothing
+/// else, and GTK has two separate properties here:
+///
+/// - `accept_focus`  — decline focus the window manager tries to *give* us
+/// - `focus_on_map`  — do not *ask* for focus when the window is shown
+///
+/// Only the first was being set, so every `show()` still requested focus at map
+/// time. This sets both, plus a utility type hint so window managers treat it
+/// as an accessory rather than a document window.
+///
+/// The equivalents elsewhere are an `NSPanel` with
+/// `NSWindowStyleMaskNonactivatingPanel` on macOS and `WS_EX_NOACTIVATE` on
+/// Windows; neither is wired up here.
+#[cfg(target_os = "linux")]
+fn make_non_activating(hud: &tauri::WebviewWindow) {
+    use gtk::prelude::GtkWindowExt;
+
+    let _ = hud.set_focusable(false);
+    match hud.gtk_window() {
+        Ok(window) => {
+            window.set_accept_focus(false);
+            window.set_focus_on_map(false);
+            window.set_type_hint(gtk::gdk::WindowTypeHint::Utility);
+        }
+        Err(e) => {
+            eprintln!("swaraq: could not reach the HUD's GTK window ({e}); it may steal focus")
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn make_non_activating(hud: &tauri::WebviewWindow) {
+    // macOS needs an NSPanel and Windows WS_EX_NOACTIVATE; neither is
+    // implemented, so the HUD may take focus on those platforms.
+    let _ = hud.set_focusable(false);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -99,13 +143,8 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 allow_microphone(&window)?;
             }
-            // The HUD appears while the user is typing into someone else's
-            // window. If it can take focus, showing it steals focus from that
-            // window and the synthetic paste lands in the HUD instead of where
-            // the cursor was. `focus: false` only covers creation, so the
-            // window must be made permanently unfocusable.
             if let Some(hud) = app.get_webview_window("hud") {
-                let _ = hud.set_focusable(false);
+                make_non_activating(&hud);
             }
 
             // Must come before the close handler can fire: it decides whether

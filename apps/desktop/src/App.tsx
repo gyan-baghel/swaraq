@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Copy,
   Download,
+  Eye,
   Keyboard,
   Languages,
   Mic,
@@ -568,6 +569,14 @@ function SettingsPanel({
               checked={settings.confirmDiscard}
               onChange={(confirmDiscard) => update({ confirmDiscard })}
               label="Confirm discard"
+            />
+          </Control>
+
+          <Control icon={<Eye />} label="Show panel while dictating">
+            <Toggle
+              checked={settings.showHud}
+              onChange={(showHud) => update({ showHud })}
+              label="Show panel while dictating"
             />
           </Control>
 
