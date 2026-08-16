@@ -129,6 +129,8 @@ impl TextInsertionBackend for WindowsBackend {
             smart_editing: true,
             backend: "windows-sendinput-uia",
             experimental: true,
+            honours_insert_method: true,
+            setup_required: false,
         }
     }
 }

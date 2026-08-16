@@ -121,6 +121,8 @@ impl TextInsertionBackend for MacOsBackend {
             smart_editing: true,
             backend: "macos-cgevent-ax",
             experimental: true,
+            honours_insert_method: true,
+            setup_required: false,
         }
     }
 }

@@ -170,6 +170,8 @@ impl TextInsertionBackend for ClipboardOnlyBackend {
             smart_editing: false,
             backend: "clipboard-only",
             experimental: false,
+            honours_insert_method: false,
+            setup_required: false,
         }
     }
 }

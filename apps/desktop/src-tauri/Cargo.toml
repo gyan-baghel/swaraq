@@ -49,6 +49,9 @@ tauri-plugin-global-shortcut = "2"
 [target.'cfg(target_os = "linux")'.dependencies]
 enigo = { version = "0.6", features = ["libei_tokio", "wayland"] }
 x11rb = "0.13"
+# Injects below the compositor via /dev/uinput, so it reaches every window
+# regardless of toolkit or display server, and never raises a portal prompt.
+evdev = "0.13"
 # Same version wry already links, so this shares one webkit2gtk rather than
 # pulling a second copy. Needed to grant the webview microphone access.
 webkit2gtk = "=2.0.2"

@@ -20,6 +20,10 @@ pub mod paste;
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "linux")]
+pub mod setup;
+#[cfg(target_os = "linux")]
+pub mod uinput;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
@@ -31,6 +35,13 @@ pub enum InsertError {
     /// The OS refused: portal denied, macOS Accessibility not granted, etc.
     #[error("permission denied: {0}")]
     PermissionDenied(String),
+    /// A one-time grant is missing and the user can fix it from Settings.
+    #[error("{0}")]
+    SetupRequired(String),
+    /// Not a failure: the text could not be typed, so it is on the clipboard
+    /// and the user needs to paste it. The transcript is never lost.
+    #[error("copied to the clipboard — press Ctrl+V ({0})")]
+    CopiedInstead(String),
     #[error("{0}")]
     Backend(String),
 }
@@ -71,6 +82,11 @@ pub struct Capabilities {
     pub backend: &'static str,
     /// True when this backend has never been verified on real hardware.
     pub experimental: bool,
+    /// Whether [`InsertMethod`] means anything here. uinput types directly, so
+    /// paste-versus-type is not a choice the user should be offered on Linux.
+    pub honours_insert_method: bool,
+    /// A one-time system grant is missing; the UI should offer to perform it.
+    pub setup_required: bool,
 }
 
 #[async_trait]
@@ -159,10 +175,20 @@ pub fn detect_environment() -> Environment {
 /// Build the backend for this machine.
 pub fn backend_for(kind: BackendKind) -> Box<dyn TextInsertionBackend> {
     match kind {
+        // Both Linux sessions use uinput: it injects below the compositor, so
+        // Wayland and X11 need no distinction. The portal path is kept behind
+        // an env var until uinput has proven itself on real windows.
         #[cfg(target_os = "linux")]
-        BackendKind::LinuxWayland => Box::new(linux::LinuxBackend::wayland()),
-        #[cfg(target_os = "linux")]
-        BackendKind::LinuxX11 => Box::new(linux::LinuxBackend::x11()),
+        BackendKind::LinuxWayland | BackendKind::LinuxX11 => {
+            if std::env::var_os("WHISPER_USE_PORTAL").is_some() {
+                match kind {
+                    BackendKind::LinuxX11 => Box::new(linux::LinuxBackend::x11()),
+                    _ => Box::new(linux::LinuxBackend::wayland()),
+                }
+            } else {
+                Box::new(uinput::UinputBackend::new())
+            }
+        }
         #[cfg(target_os = "windows")]
         BackendKind::Windows => Box::new(windows::WindowsBackend::new()),
         #[cfg(target_os = "macos")]

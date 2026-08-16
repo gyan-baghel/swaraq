@@ -185,12 +185,16 @@ impl TextInsertionBackend for LinuxBackend {
                 smart_editing: false,
                 backend: "linux-wayland-libei",
                 experimental: false,
+                honours_insert_method: true,
+                setup_required: false,
             },
             Session::X11 => Capabilities {
                 insert: true,
                 smart_editing: true,
                 backend: "linux-x11-xtest",
                 experimental: false,
+                honours_insert_method: true,
+                setup_required: false,
             },
         }
     }

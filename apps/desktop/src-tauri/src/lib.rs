@@ -1,6 +1,6 @@
 pub mod audio;
 mod dictation;
-mod insertion;
+pub mod insertion;
 mod transcribe;
 
 use dictation::DictationState;
