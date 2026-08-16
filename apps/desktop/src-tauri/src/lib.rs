@@ -1,5 +1,6 @@
 pub mod audio;
 mod dictation;
+pub mod hotkey;
 pub mod insertion;
 mod transcribe;
 
@@ -7,15 +8,26 @@ use dictation::DictationState;
 use tauri::{Emitter, Manager};
 use transcribe::ModelCache;
 
-/// Argument the GNOME custom keybinding (and the Windows/macOS global
-/// shortcut) uses to toggle dictation in the already-running instance.
-const TOGGLE_FLAG: &str = "--toggle-dictation";
-
-/// Tell the frontend to start or stop dictating. Sent from whichever mechanism
-/// caught the hotkey.
-fn emit_toggle(app: &tauri::AppHandle) {
-    let _ = app.emit("dictation-toggle", ());
+/// Watch the keyboard for the hold key and drive dictation from it.
+///
+/// Press and release are separate events rather than a toggle, which is the
+/// whole point: the utterance ends when the user lets go, not when a silence
+/// timer guesses that they finished.
+#[cfg(target_os = "linux")]
+fn start_hold_to_talk(app: tauri::AppHandle) {
+    hotkey::listen(move |event| {
+        let name = match event {
+            hotkey::HotkeyEvent::Pressed => "dictation-press",
+            hotkey::HotkeyEvent::Released => "dictation-release",
+        };
+        let _ = app.emit(name, ());
+    });
 }
+
+/// Windows and macOS have no equivalent yet: `tauri-plugin-global-shortcut`
+/// reports presses but not releases, so hold-to-talk there needs a native hook.
+#[cfg(not(target_os = "linux"))]
+fn start_hold_to_talk(_app: tauri::AppHandle) {}
 
 /// Let the webview reach the microphone.
 ///
@@ -63,10 +75,9 @@ pub fn run() {
         // Must be registered first so a second launch is routed here rather
         // than starting another copy of the app. This is what makes the GNOME
         // custom keybinding work as a hotkey on Wayland.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if argv.iter().any(|a| a == TOGGLE_FLAG) {
-                emit_toggle(app);
-            } else if let Some(window) = app.get_webview_window("main") {
+        // Keeps a second copy from starting; the running instance surfaces.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_focus();
             }
         }))
@@ -89,12 +100,7 @@ pub fn run() {
                 let _ = hud.set_focusable(false);
             }
 
-            // A launch that only carries the toggle flag has already been
-            // handled by single-instance in the running process; when we *are*
-            // the first instance there is nothing to toggle yet.
-            if std::env::args().any(|a| a == TOGGLE_FLAG) {
-                emit_toggle(app.handle());
-            }
+            start_hold_to_talk(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -111,9 +117,6 @@ pub fn run() {
             dictation::insert_text,
             dictation::selected_text,
             dictation::replace_selection,
-            dictation::install_global_shortcut,
-            dictation::remove_global_shortcut,
-            dictation::global_shortcut_status,
             dictation::input_access_status,
             dictation::grant_input_access,
             dictation::input_access_script,

@@ -28,13 +28,10 @@ import { useDictation } from "./hooks/useDictation";
 import { useSettings } from "./hooks/useSettings";
 import {
   audioDevices,
-  globalShortcutStatus,
   grantInputAccess,
   inputAccessScript,
   inputAccessStatus,
-  installGlobalShortcut,
   insertionCapabilities,
-  removeGlobalShortcut,
   type Capabilities,
   type InputAccessStatus,
 } from "./services/insertion";
@@ -602,105 +599,43 @@ function SettingsPanel({
   );
 }
 
-const DEFAULT_ACCELERATOR = "<Control><Shift>space";
-
 /**
- * Global hotkey management and a plain statement of what text insertion can
- * actually do on this machine.
+ * Hold-to-talk status, and the one-time grant it depends on.
  *
- * The capability read matters: on GNOME Wayland the smart-editing tier is
- * genuinely unavailable, and saying so beats letting the user discover it
- * through a silent failure.
+ * There is no shortcut to install any more: the app watches the keyboard
+ * directly, which is the only way to see a key being *released* on Wayland.
  */
 function DictationSettings() {
-  const [caps, setCaps] = useState<Capabilities | null>(null);
-  const [shortcut, setShortcut] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    setCaps(await insertionCapabilities().catch(() => null));
-    setShortcut(await globalShortcutStatus().catch(() => null));
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const toggleShortcut = async () => {
-    setBusy(true);
-    setNote(null);
-    try {
-      if (shortcut) {
-        await removeGlobalShortcut();
-      } else {
-        await installGlobalShortcut(DEFAULT_ACCELERATOR);
-        setNote(
-          "Installed as a GNOME custom shortcut. Ctrl+Shift+Space now works anywhere.",
-        );
-      }
-      await refresh();
-    } catch (cause) {
-      setNote(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="mt-8 space-y-3 border-t border-white/[0.08] pt-6">
       <p className="text-[10px] tracking-widest text-white/25 uppercase">
         Dictation
       </p>
 
-      <InputAccessPanel />
-
       <div className="flex min-h-16 items-center gap-4 rounded-2xl border border-white/[0.08] px-4">
         <span className="text-white/35">
           <Keyboard className="size-4" strokeWidth={1.5} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-white/70">Global shortcut</p>
+          <p className="text-xs text-white/70">Hold to talk</p>
           <p className="text-[11px] text-white/30">
-            {shortcut ? shortcut : "Not installed"}
+            Hold <kbd className="text-white/50">Right Ctrl</kbd>, speak, release
           </p>
         </div>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void toggleShortcut()}
-          className="shrink-0 rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-white/60 transition hover:border-white/30 hover:text-white disabled:opacity-40"
-        >
-          {shortcut ? "Remove" : "Install"}
-        </button>
       </div>
 
-      {note && (
-        <p className="px-4 text-[11px] leading-relaxed text-white/40">{note}</p>
-      )}
-
-      {caps && (
-        <p className="px-4 text-[11px] leading-relaxed text-white/30">
-          {caps.insert
-            ? `Typing into other apps via ${caps.backend}.`
-            : "Cannot type into other apps here — text is copied instead."}
-          {caps.insert &&
-            !caps.smartEditing &&
-            " Reading the selection is not available on this desktop."}
-          {caps.experimental && " This backend is untested on real hardware."}
-        </p>
-      )}
+      <InputAccessPanel />
     </div>
   );
 }
 
 /**
- * The one-time grant that lets the app type into other windows.
+ * The one-time grant that makes dictation work.
  *
- * Typing goes through /dev/uinput, which is root-owned until a udev rule says
- * otherwise. Handy leaves this to the user and silently types nothing when it
- * has not been done; this states exactly what is missing and offers to fix it
- * behind a single authentication prompt.
+ * Two halves: writing to /dev/uinput types the transcript, and reading the
+ * keyboard detects the hold key. Either can be missing, so the status names
+ * which. Handy leaves this to the user and silently does nothing when it has
+ * not been done; this states exactly what is wrong and offers to fix it.
  */
 function InputAccessPanel() {
   const [status, setStatus] = useState<InputAccessStatus | null>(null);
@@ -750,7 +685,7 @@ function InputAccessPanel() {
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-white/70">Typing into other apps</p>
+          <p className="text-xs text-white/70">Input access</p>
           <p className="mt-1 text-[11px] leading-relaxed text-white/40">
             {status.detail}
           </p>
@@ -758,23 +693,35 @@ function InputAccessPanel() {
       </div>
 
       {!status.ready && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void grant()}
-            className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-white/70 transition hover:border-white/40 hover:text-white disabled:opacity-40"
-          >
-            {busy ? "Waiting for authorisation…" : "Grant input access"}
-          </button>
-          <button
-            type="button"
-            onClick={() => void toggleScript()}
-            className="text-[11px] text-white/35 underline-offset-2 hover:text-white/70 hover:underline"
-          >
-            {script ? "Hide" : "What will this run?"}
-          </button>
-        </div>
+        <>
+          {/* Reading the keyboard is the sensitive half, so it is spelled out
+              before the user is asked for a password rather than after. */}
+          {!status.keyboardsReadable && (
+            <p className="text-[11px] leading-relaxed text-amber-300/70">
+              Hold-to-talk needs to read your keyboard. That means this app —
+              and any program you run — can see everything you type, including
+              passwords. Nothing is stored or sent anywhere, and only Right Ctrl
+              is acted on.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void grant()}
+              className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-white/70 transition hover:border-white/40 hover:text-white disabled:opacity-40"
+            >
+              {busy ? "Waiting for authorisation…" : "Grant input access"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleScript()}
+              className="text-[11px] text-white/35 underline-offset-2 hover:text-white/70 hover:underline"
+            >
+              {script ? "Hide" : "What will this run?"}
+            </button>
+          </div>
+        </>
       )}
 
       {script && (

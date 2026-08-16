@@ -91,23 +91,39 @@ apps/desktop/
     examples/smoke.rs  headless backend check
 ```
 
-## Typing into other applications (Linux)
+## Hold to talk
 
-Dictation types transcripts into whatever window has focus. On Linux that goes through
-`/dev/uinput`, which injects below the compositor — so it reaches every window on both
-Wayland and X11, including Chromium-based browsers and terminals, and it never raises a
-permission dialog.
+**Hold Right Ctrl, speak, release.** The transcript is typed into whatever window has focus.
+There is no toggle and no silence timer — releasing the key is the endpoint.
 
-The device is root-owned until granted, so the app asks **once**. Settings → Dictation shows
-what is missing and offers **Grant input access**, which runs a small script behind a single
-authentication prompt (the script is shown in full before you approve it). It adds a udev
-rule tagging the device `uaccess`, so systemd-logind attaches an ACL to your session — there
-is **no group to join and no need to log out**.
+Right Ctrl is a lone modifier on purpose. The key is read but not swallowed, so it also
+reaches the focused window; a modifier types nothing and triggers nothing on its own, which
+is the same reasoning behind Wispr Flow's `fn` on macOS.
+
+## Input access (Linux)
+
+Both halves of dictation need a one-time grant, and Settings → Dictation performs it behind a
+single authentication prompt. The script is shown in full before you approve it.
+
+| Half     | Device              | Why                                                                                                           |
+| -------- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Typing   | `/dev/uinput`       | injects below the compositor, so it reaches every window on Wayland and X11 — browsers and terminals included |
+| Hold key | `/dev/input/event*` | Wayland gives applications no way to see a key being **released**; reading evdev is the only route            |
+
+Both use udev's `uaccess` tag, so systemd-logind attaches an ACL to your session — **no group
+to join and no need to log out**.
+
+> **Reading your keyboard is a real privilege.** logind withholds it by default: its
+> `uaccess` rule covers only joysticks, because read access to a keyboard is read access to
+> every password typed on the machine. The grant is to your **user account**, so any program
+> you run gains the same ability — not just this app. What this app does with it: only Right
+> Ctrl is acted on, no other key is stored, logged or counted, and nothing leaves the
+> machine. If that trade is not worth it, skip the grant and use the button in the app.
 
 To undo it:
 
 ```bash
-sudo rm /etc/udev/rules.d/70-whisper-uinput.rules /etc/modules-load.d/whisper-uinput.conf
+sudo rm /etc/udev/rules.d/70-whisper-input.rules /etc/modules-load.d/whisper-uinput.conf
 ```
 
 Two limits, and in both cases the transcript is copied to the clipboard with a "press
@@ -133,4 +149,7 @@ which JSON would inflate roughly fivefold.
 
 ## Keyboard
 
-`Ctrl/Cmd + Shift + Space` — start or stop recording.
+**Right Ctrl** — hold to dictate into the focused window, release to insert.
+
+The in-app button records to the app's own transcript panel instead, and works without the
+input-access grant.

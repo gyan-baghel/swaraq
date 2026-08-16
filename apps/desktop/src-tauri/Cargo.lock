@@ -1152,7 +1152,6 @@ dependencies = [
  "rubato",
  "serde",
  "serde_json",
- "silero",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
@@ -4574,17 +4573,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "silero"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a9db3d4b7c487951ca0795371654810742e15cf63398bdf10ae1fdd18893900"
-dependencies = [
- "ort",
- "thiserror 2.0.20",
- "zuoer",
-]
-
-[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7067,15 +7055,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
 dependencies = [
  "zune-core",
-]
-
-[[package]]
-name = "zuoer"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef54fa3518bd5f6029ae718df4a14f890e67c36b12d7d37a738660cea18f06fc"
-dependencies = [
- "thiserror 2.0.20",
 ]
 
 [[package]]

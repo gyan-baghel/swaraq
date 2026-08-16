@@ -8,7 +8,5 @@
 
 pub mod capture;
 pub mod resample;
-pub mod vad;
 
 pub use capture::{input_devices, Block, Capture};
-pub use vad::{Endpoint, Endpointer, VadConfig};

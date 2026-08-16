@@ -18,7 +18,7 @@ use serde::Serialize;
 
 pub const UINPUT_DEVICE: &str = "/dev/uinput";
 const MODULES_LOAD: &str = "/etc/modules-load.d/whisper-uinput.conf";
-const UDEV_RULE: &str = "/etc/udev/rules.d/70-whisper-uinput.rules";
+const UDEV_RULE: &str = "/etc/udev/rules.d/70-whisper-input.rules";
 
 /// What is standing between us and being able to type.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub struct UinputStatus {
     pub device_present: bool,
     /// We can actually open it for writing.
     pub writable: bool,
+    /// At least one keyboard can be read, which hold-to-talk requires.
+    pub keyboards_readable: bool,
     /// Active keyboard layout, e.g. `us`. `None` when it could not be read.
     pub layout: Option<String>,
     /// True when the layout is one whose keycodes we know how to produce.
@@ -47,38 +49,50 @@ pub fn describe(
     module_loaded: bool,
     device_present: bool,
     writable: bool,
+    keyboards_readable: bool,
     layout: Option<String>,
 ) -> UinputStatus {
     let layout_supported = layout
         .as_deref()
         .map(super::uinput::layout_is_supported)
         .unwrap_or(false);
-    let ready = writable;
+    // Both halves are needed: writing types the transcript, reading detects the
+    // hold key. Typing alone leaves the in-app button as the only trigger.
+    let ready = writable && keyboards_readable;
 
-    let detail = if writable && layout_supported {
-        "Ready — text is typed straight into the focused window.".to_string()
-    } else if writable {
+    let detail = if !writable && !keyboards_readable {
+        if !module_loaded {
+            "The uinput kernel module is not loaded.".to_string()
+        } else {
+            "Input access has not been granted yet.".to_string()
+        }
+    } else if !keyboards_readable {
+        "Typing works, but the keyboard cannot be read, so hold-to-talk is unavailable \
+         — use the button in the app."
+            .to_string()
+    } else if !writable {
+        "The hold key is detected, but /dev/uinput is not writable, so transcripts \
+         will be copied to the clipboard instead of typed."
+            .to_string()
+    } else if layout_supported {
+        "Ready — hold Right Ctrl to dictate.".to_string()
+    } else {
         match layout.as_deref() {
             Some(l) => format!(
-                "Input access is granted, but the '{l}' keyboard layout is not supported yet, \
-                 so transcripts will be copied to the clipboard instead."
+                "Ready, but the '{l}' keyboard layout is not supported yet, so transcripts \
+                 will be copied to the clipboard instead of typed."
             ),
-            None => "Input access is granted, but the keyboard layout could not be detected, \
-                     so transcripts will be copied to the clipboard instead."
+            None => "Ready, but the keyboard layout could not be detected, so transcripts \
+                     will be copied to the clipboard instead of typed."
                 .to_string(),
         }
-    } else if !module_loaded {
-        "The uinput kernel module is not loaded.".to_string()
-    } else if !device_present {
-        "/dev/uinput does not exist.".to_string()
-    } else {
-        "/dev/uinput exists but is not writable by this user.".to_string()
     };
 
     UinputStatus {
         module_loaded,
         device_present,
         writable,
+        keyboards_readable,
         layout,
         layout_supported,
         ready,
@@ -100,7 +114,13 @@ pub fn status() -> UinputStatus {
         .open(UINPUT_DEVICE)
         .is_ok();
 
-    describe(module_loaded, device_present, writable, detect_layout())
+    describe(
+        module_loaded,
+        device_present,
+        writable,
+        crate::hotkey::keyboards_readable(),
+        detect_layout(),
+    )
 }
 
 /// The privileged script, as text.
@@ -121,11 +141,20 @@ printf 'uinput\n' > {MODULES_LOAD}
 # `uaccess` makes systemd-logind grant an ACL to the active session's user, so
 # no group membership and no re-login are required.
 cat > {UDEV_RULE} <<'RULE'
+# Lets this user type into other windows.
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+
+# Lets this user READ KEYBOARDS, which is how hold-to-talk detects the key
+# being released. Read access to a keyboard is read access to everything typed
+# on it, including passwords. It is granted to your user account, so any
+# program you run gains the same ability. Delete this line to revoke it; the
+# app then falls back to its in-app button.
+SUBSYSTEM=="input", ENV{{ID_INPUT_KEYBOARD}}=="1", TAG+="uaccess"
 RULE
 
 udevadm control --reload-rules
 udevadm trigger --name-match=uinput
+udevadm trigger --subsystem-match=input
 "#
     )
 }
@@ -293,30 +322,57 @@ mod tests {
     fn readiness_depends_on_writability_not_on_the_layout() {
         // An unsupported layout still counts as ready: insertion falls back to
         // the clipboard rather than being unavailable.
-        let s = describe(true, true, true, Some("de".into()));
+        let s = describe(true, true, true, true, Some("de".into()));
         assert!(s.ready);
         assert!(!s.layout_supported);
         assert!(s.detail.contains("clipboard"));
     }
 
     #[test]
-    fn each_missing_piece_is_named_specifically() {
-        assert!(describe(false, false, false, None)
+    fn a_missing_kernel_module_is_named_specifically() {
+        assert!(describe(false, false, false, false, None)
             .detail
             .contains("kernel module"));
-        assert!(describe(true, false, false, None)
-            .detail
-            .contains("does not exist"));
-        assert!(describe(true, true, false, None)
-            .detail
-            .contains("not writable"));
+    }
+
+    #[test]
+    fn both_halves_of_the_grant_are_required() {
+        // Writing types the transcript; reading detects the hold key. Either
+        // one alone is a partly working app, not a ready one.
+        assert!(!describe(true, true, true, false, Some("us".into())).ready);
+        assert!(!describe(true, true, false, true, Some("us".into())).ready);
+        assert!(describe(true, true, true, true, Some("us".into())).ready);
+    }
+
+    #[test]
+    fn a_partial_grant_says_which_half_is_missing() {
+        // Typing works, keyboard unreadable: no hold-to-talk.
+        let typing_only = describe(true, true, true, false, Some("us".into()));
+        assert!(typing_only.detail.contains("hold-to-talk"));
+        assert!(typing_only.detail.contains("button"));
+
+        // Hold key detected, cannot type: transcript goes to the clipboard.
+        let reading_only = describe(true, true, false, true, Some("us".into()));
+        assert!(reading_only.detail.contains("clipboard"));
     }
 
     #[test]
     fn a_ready_system_says_so_plainly() {
-        let s = describe(true, true, true, Some("us".into()));
+        let s = describe(true, true, true, true, Some("us".into()));
         assert!(s.ready && s.layout_supported);
-        assert!(s.detail.starts_with("Ready"));
+        assert!(s.detail.contains("hold Right Ctrl"));
+    }
+
+    #[test]
+    fn the_keyboard_grant_is_narrowed_to_keyboards_and_explains_itself() {
+        let script = setup_script();
+        // Not every input device — mice and tablets have no business here.
+        assert!(script.contains(r#"ENV{ID_INPUT_KEYBOARD}=="1""#));
+        // The user authorises this script, so it must say what reading a
+        // keyboard actually means rather than hiding behind "input access".
+        assert!(script.contains("READ KEYBOARDS"));
+        assert!(script.contains("passwords"));
+        assert!(script.contains("revoke"));
     }
 
     #[test]

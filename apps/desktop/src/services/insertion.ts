@@ -33,6 +33,8 @@ export interface InputAccessStatus {
   moduleLoaded: boolean;
   devicePresent: boolean;
   writable: boolean;
+  /** At least one keyboard can be read, which hold-to-talk requires. */
+  keyboardsReadable: boolean;
   layout: string | null;
   layoutSupported: boolean;
   ready: boolean;
@@ -95,19 +97,4 @@ export function dictationStop(
 
 export function dictationCancel(): Promise<void> {
   return invoke<void>("dictation_cancel");
-}
-
-// --- global hotkey ----------------------------------------------------------
-
-/** The accelerator currently bound, or null when no shortcut is installed. */
-export function globalShortcutStatus(): Promise<string | null> {
-  return invoke<string | null>("global_shortcut_status");
-}
-
-export function installGlobalShortcut(accelerator: string): Promise<void> {
-  return invoke<void>("install_global_shortcut", { accelerator });
-}
-
-export function removeGlobalShortcut(): Promise<void> {
-  return invoke<void>("remove_global_shortcut");
 }

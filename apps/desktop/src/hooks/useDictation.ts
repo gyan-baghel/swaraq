@@ -103,15 +103,19 @@ export function useDictation(settings: AppSettings) {
     }
   }, [showHud]);
 
-  const toggle = useCallback(
-    async (options: DictationOptions = { insert: true, hud: true }) => {
-      // The hotkey can be hit twice in quick succession; without this the
-      // second press would start a session while the first is still finishing.
+  /**
+   * Run one session transition, with the guard and recovery both paths need.
+   *
+   * The busy flag matters more with a held key than it did with a toggle: key
+   * repeat and fast tapping can both deliver a second event while the first
+   * transition is still in flight.
+   */
+  const run = useCallback(
+    async (action: () => Promise<unknown>) => {
       if (busyRef.current) return;
       busyRef.current = true;
       try {
-        if (activeRef.current) await stop();
-        else await start(options);
+        await action();
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
         setError(message);
@@ -123,28 +127,35 @@ export function useDictation(settings: AppSettings) {
         busyRef.current = false;
       }
     },
-    [showHud, start, stop],
+    [showHud],
   );
 
-  // The global hotkey arrives as an event from Rust, whichever mechanism
-  // caught it (GNOME keybinding on Wayland, global-shortcut elsewhere).
-  useEffect(() => {
-    const pending = listen("dictation-toggle", () => void toggle());
-    return () => {
-      void pending.then((unlisten) => unlisten());
-    };
-  }, [toggle]);
+  /** Click-toggle for the in-app button; the hotkey uses press/release. */
+  const toggle = useCallback(
+    (options: DictationOptions = { insert: true, hud: true }) =>
+      run(() => (activeRef.current ? stop() : start(options))),
+    [run, start, stop],
+  );
 
-  // Trailing silence detected by the VAD: finish exactly as a second keypress
-  // would, so insertion still happens.
+  // Hold-to-talk. Rust watches the keyboard directly and reports the hold key
+  // going down and up as separate events, so the utterance ends when the user
+  // lets go rather than when a silence timer guesses they have finished.
   useEffect(() => {
-    const pending = listen("dictation-auto-stop", () => {
-      if (activeRef.current && !busyRef.current) void toggle();
+    const pressed = listen("dictation-press", () => {
+      if (!activeRef.current && !busyRef.current) {
+        void run(() => start({ insert: true, hud: true }));
+      }
+    });
+    const released = listen("dictation-release", () => {
+      if (activeRef.current && !busyRef.current) {
+        void run(stop);
+      }
     });
     return () => {
-      void pending.then((unlisten) => unlisten());
+      void pressed.then((unlisten) => unlisten());
+      void released.then((unlisten) => unlisten());
     };
-  }, [toggle]);
+  }, [run, start, stop]);
 
   return { active, error, lastTranscript, toggle };
 }

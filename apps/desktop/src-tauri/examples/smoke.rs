@@ -1,8 +1,8 @@
 //! Backend smoke test: the whole decode pipeline, without a microphone.
 //!
-//! Runs raw PCM through resampling, VAD endpointing and streaming decode — the
-//! same path a live session takes, minus `cpal`. Capture itself is covered by
-//! `capture_probe`, which needs real hardware.
+//! Runs raw PCM through streaming decode — the same path a live session takes,
+//! minus `cpal`. Capture itself is covered by `capture_probe`, which needs real
+//! hardware.
 //!
 //! ```text
 //! espeak-ng -w /tmp/s.wav "hello there"
@@ -12,7 +12,6 @@
 
 use std::{env, fs, time::Instant};
 
-use desktop_lib::audio::{Endpoint, Endpointer, VadConfig};
 use parakeet_rs::Nemotron;
 
 /// Matches the block size the capture pipeline emits, so the streaming decode
@@ -40,34 +39,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let loading = Instant::now();
     let mut model = Nemotron::from_pretrained(&model_dir, None)?;
-    let mut endpointer = Endpointer::new(VadConfig::default())?;
     println!("loaded    {:?} ({:?})", loading.elapsed(), model.mode());
 
     // Streaming decode, chunk by chunk, exactly as the worker thread does.
     let decoding = Instant::now();
     let mut text = String::new();
-    let mut spoke_at = None;
-    let mut ended_at = None;
-    for (i, chunk) in samples.chunks(CHUNK).enumerate() {
-        match endpointer.push(chunk) {
-            Endpoint::Speaking if spoke_at.is_none() => {
-                spoke_at = Some(i * CHUNK);
-            }
-            Endpoint::Finished if ended_at.is_none() => {
-                ended_at = Some(i * CHUNK);
-            }
-            _ => {}
-        }
+    for chunk in samples.chunks(CHUNK) {
         text.push_str(&model.transcribe_chunk(chunk)?);
     }
     let elapsed = decoding.elapsed();
 
-    let at = |s: Option<usize>| match s {
-        Some(n) => format!("{:.2}s", n as f32 / 16_000.0),
-        None => "never".into(),
-    };
-    println!("speech    detected at {}", at(spoke_at));
-    println!("endpoint  {}", at(ended_at));
     println!(
         "decoded   {elapsed:?} ({:.1}x realtime)",
         (samples.len() as f32 / 16_000.0) / elapsed.as_secs_f32()
@@ -76,9 +57,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if text.trim().is_empty() {
         return Err("model returned an empty transcript".into());
-    }
-    if spoke_at.is_none() {
-        return Err("VAD never detected speech in a file that transcribed".into());
     }
     Ok(())
 }
