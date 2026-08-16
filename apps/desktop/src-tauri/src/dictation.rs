@@ -257,6 +257,29 @@ pub(crate) fn remove_from_keybinding_list(current: &str, path: &str) -> String {
     format_gvariant_list(&kept)
 }
 
+/// The command GNOME runs when the shortcut is pressed.
+///
+/// Pinging the running app over D-Bus is the fast path — `tauri-plugin-
+/// single-instance` already listens on `org.SingleInstance.DBus`, so this costs
+/// milliseconds. Launching the binary instead would boot a whole second Tauri
+/// process (GTK, webview, the lot) just to forward one keystroke, which is far
+/// too slow to sit in front of a dictation hotkey.
+///
+/// The binary launch is kept as a fallback for when the app is not running, so
+/// the shortcut also starts it.
+pub(crate) fn toggle_command(exe: &str, identifier: &str) -> String {
+    let name = format!("{identifier}.SingleInstance");
+    let path = format!("/{}", name.replace('.', "/").replace('-', "_"));
+    format!(
+        "sh -c \"gdbus call --session --dest {name} --object-path {path} \
+         --method org.SingleInstance.DBus.ExecuteCallback \
+         '[\\\"{TOGGLE_ARG}\\\"]' / >/dev/null 2>&1 || exec '{exe}' {TOGGLE_ARG}\""
+    )
+}
+
+/// Must match `TOGGLE_FLAG` in `lib.rs`.
+const TOGGLE_ARG: &str = "--toggle-dictation";
+
 #[cfg(target_os = "linux")]
 fn gsettings(args: &[&str]) -> Result<String, String> {
     let output = std::process::Command::new("gsettings")
@@ -278,11 +301,12 @@ fn gsettings(args: &[&str]) -> Result<String, String> {
 /// running process.
 #[cfg(target_os = "linux")]
 #[tauri::command]
-pub fn install_global_shortcut(accelerator: String) -> Result<(), String> {
+pub fn install_global_shortcut(app: AppHandle, accelerator: String) -> Result<(), String> {
     let exe = std::env::current_exe()
         .map_err(|e| format!("cannot locate own binary: {e}"))?
         .to_string_lossy()
         .into_owned();
+    let command = toggle_command(&exe, &app.config().identifier);
 
     let current = gsettings(&["get", GNOME_MEDIA_KEYS, "custom-keybindings"])?;
     let next = add_to_keybinding_list(&current, GNOME_KEYBINDING_PATH);
@@ -290,12 +314,7 @@ pub fn install_global_shortcut(accelerator: String) -> Result<(), String> {
 
     let schema = format!("{GNOME_CUSTOM_KEYBINDING}:{GNOME_KEYBINDING_PATH}");
     gsettings(&["set", &schema, "name", "Whisper dictation"])?;
-    gsettings(&[
-        "set",
-        &schema,
-        "command",
-        &format!("{exe} --toggle-dictation"),
-    ])?;
+    gsettings(&["set", &schema, "command", &command])?;
     gsettings(&["set", &schema, "binding", &accelerator])?;
     Ok(())
 }
@@ -388,6 +407,28 @@ mod tests {
         // produce `@as []` or the write fails.
         let one = format!("['{P}']");
         assert_eq!(remove_from_keybinding_list(&one, P), "@as []");
+    }
+
+    #[test]
+    fn the_shortcut_pings_dbus_before_launching_anything() {
+        let cmd = toggle_command("/opt/whisper/desktop", "com.gyanendra.whisper");
+        // Fast path first: a running app must be reached over D-Bus rather than
+        // by booting a second Tauri process.
+        let dbus = cmd.find("gdbus call").expect("no dbus call");
+        let launch = cmd.find("exec").expect("no fallback launch");
+        assert!(dbus < launch, "dbus ping must precede the fallback");
+        assert!(cmd.contains("--dest com.gyanendra.whisper.SingleInstance"));
+        assert!(cmd.contains("--object-path /com/gyanendra/whisper/SingleInstance"));
+        assert!(cmd.contains("org.SingleInstance.DBus.ExecuteCallback"));
+        assert!(cmd.contains("/opt/whisper/desktop"));
+    }
+
+    #[test]
+    fn dbus_path_mangles_dots_and_dashes_like_the_plugin_does() {
+        // The plugin builds its path with `.` -> `/` and `-` -> `_`; a mismatch
+        // here means the ping silently misses and every press cold-starts.
+        let cmd = toggle_command("/x", "com.my-app.thing");
+        assert!(cmd.contains("--object-path /com/my_app/thing/SingleInstance"));
     }
 
     #[test]
