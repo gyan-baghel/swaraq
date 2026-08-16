@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Swaraq</title>
+  <desc id="desc">A rounded indigo tile with a voice waveform cut out of it.</desc>
+
+  <defs>
+    <!-- Subtle vertical shift so the tile has depth at launcher size. It
+         collapses to a flat block at 16px, which is fine: the identity is
+         carried by the silhouette, not the gradient. -->
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B40A8" />
+      <stop offset="1" stop-color="#1C1F5C" />
+    </linearGradient>
+
+    <!--
+      The waveform is a HOLE, not a stroke.
+
+      White keeps the tile, black removes it. Punching the mark out means it
+      can never get thinner than the gap itself, so it stays crisp all the way
+      down to a 16px tray glyph — the reason this construction was chosen over
+      drawing a light wave on top.
+    -->
+    <mask id="wave-cut">
+      <rect width="512" height="512" fill="#fff" />
+      <!-- Amplitude is kept well inside the tile on purpose. Cut deeper and
+           the peaks reach the rounded corners, which severs the frame and
+           turns the mark into a jagged M rather than a waveform.
+           Six oscillations, tapering up to a central peak: an utterance. -->
+      <path
+        d="M 108 256 L 158 198 L 208 314 L 258 182 L 308 314 L 358 198 L 404 256"
+        fill="none"
+        stroke="#000"
+        stroke-width="46"
+        stroke-linecap="round"
+        stroke-linejoin="round" />
+    </mask>
+  </defs>
+
+  <!-- rx is ~22% of the canvas, the proportion desktop icon grids expect. -->
+  <rect width="512" height="512" rx="114" fill="url(#tile)" mask="url(#wave-cut)" />
+</svg>

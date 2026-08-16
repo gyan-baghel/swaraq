@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Swaraq (small sizes)</title>
+  <desc id="desc">Simplified waveform cut out of a rounded tile, for 16–24px use.</desc>
+
+  <!--
+    The small-size variant of `icon.svg`.
+
+    The full mark has six oscillations, which is right at 32px and above but
+    collapses into a grey smear at 16px — verified by rasterising at 16px and
+    magnifying the actual pixels, not by eyeballing a scaled-down vector.
+
+    This keeps the identity (negative-space waveform, same tile, same colour)
+    with a third of the detail and a much wider cut, so it survives a tray.
+    Shipping different artwork per size is normal: .ico and .icns are both
+    multi-image containers precisely for this.
+  -->
+
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B40A8" />
+      <stop offset="1" stop-color="#1C1F5C" />
+    </linearGradient>
+
+    <mask id="wave-cut">
+      <rect width="512" height="512" fill="#fff" />
+      <!-- One full oscillation. Vertices are spaced far enough apart that the
+           stroke does not merge with itself at the turns. -->
+      <path
+        d="M 120 256 L 196 186 L 256 326 L 316 186 L 392 256"
+        fill="none"
+        stroke="#000"
+        stroke-width="58"
+        stroke-linecap="round"
+        stroke-linejoin="round" />
+    </mask>
+  </defs>
+
+  <rect width="512" height="512" rx="114" fill="url(#tile)" mask="url(#wave-cut)" />
+</svg>
