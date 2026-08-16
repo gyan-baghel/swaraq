@@ -47,11 +47,17 @@ impl serde::Serialize for InsertError {
 pub enum InsertMethod {
     /// Put the text on the clipboard and synthesize the paste shortcut. Fast
     /// and atomic — long text appears at once instead of visibly typing — but
-    /// it briefly takes over the clipboard, so the previous value is restored.
-    #[default]
+    /// it takes over the clipboard, and restoring the previous value races the
+    /// target application, which reads the clipboard whenever its own event
+    /// loop gets to it. No fixed delay can win that race reliably.
     Paste,
-    /// Synthesize the characters directly. Slower and visible for long text,
-    /// but never touches the clipboard. Some apps drop fast synthetic keys.
+    /// Synthesize the characters directly.
+    ///
+    /// The default: it never touches the clipboard, so the restore race cannot
+    /// happen and nothing the user copied is disturbed. Slower and visible for
+    /// long text, and a few applications drop fast synthetic keys — `Paste`
+    /// remains available for those.
+    #[default]
     Type,
 }
 
@@ -82,7 +88,7 @@ pub enum BackendKind {
     LinuxWayland,
     LinuxX11,
     Windows,
-    MacOs,
+    Mac,
     /// No synthetic input available: copy the text and tell the user to paste.
     ClipboardOnly,
 }
@@ -104,7 +110,7 @@ pub enum Os {
     #[default]
     Linux,
     Windows,
-    MacOs,
+    Mac,
 }
 
 /// Pure backend selection.
@@ -116,7 +122,7 @@ pub enum Os {
 pub fn select_backend(env: Environment) -> BackendKind {
     match env.os {
         Os::Windows => BackendKind::Windows,
-        Os::MacOs => BackendKind::MacOs,
+        Os::Mac => BackendKind::Mac,
         Os::Linux => match env.session_type {
             Some("wayland") => BackendKind::LinuxWayland,
             Some("x11") => BackendKind::LinuxX11,
@@ -132,7 +138,7 @@ pub fn detect_environment() -> Environment {
         os: if cfg!(target_os = "windows") {
             Os::Windows
         } else if cfg!(target_os = "macos") {
-            Os::MacOs
+            Os::Mac
         } else {
             Os::Linux
         },
@@ -160,7 +166,7 @@ pub fn backend_for(kind: BackendKind) -> Box<dyn TextInsertionBackend> {
         #[cfg(target_os = "windows")]
         BackendKind::Windows => Box::new(windows::WindowsBackend::new()),
         #[cfg(target_os = "macos")]
-        BackendKind::MacOs => Box::new(macos::MacOsBackend::new()),
+        BackendKind::Mac => Box::new(macos::MacOsBackend::new()),
         _ => Box::new(paste::ClipboardOnlyBackend),
     }
 }
@@ -223,11 +229,11 @@ mod tests {
             ..Default::default()
         };
         let mac = Environment {
-            os: Os::MacOs,
+            os: Os::Mac,
             ..Default::default()
         };
         assert_eq!(select_backend(win), BackendKind::Windows);
-        assert_eq!(select_backend(mac), BackendKind::MacOs);
+        assert_eq!(select_backend(mac), BackendKind::Mac);
     }
 
     #[test]

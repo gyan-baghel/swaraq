@@ -103,8 +103,8 @@ describe("streaming chunk size", () => {
 });
 
 describe("dictation settings", () => {
-  it("defaults to pasting, the fast path", () => {
-    expect(DEFAULT_SETTINGS.insertMethod).toBe("paste");
+  it("defaults to typing, which never touches the clipboard", () => {
+    expect(DEFAULT_SETTINGS.insertMethod).toBe("type");
   });
 
   it("survives migration from a store predating dictation", () => {
@@ -114,6 +114,6 @@ describe("dictation settings", () => {
     });
     expect(clean).not.toHaveProperty("insertMethod");
     // The caller merges over DEFAULT_SETTINGS, so the default fills the gap.
-    expect({ ...DEFAULT_SETTINGS, ...clean }.insertMethod).toBe("paste");
+    expect({ ...DEFAULT_SETTINGS, ...clean }.insertMethod).toBe("type");
   });
 });

@@ -15,8 +15,14 @@ use std::time::{Duration, Instant};
 use enigo::{Enigo, Keyboard, Settings};
 
 fn main() {
-    println!("XDG_SESSION_TYPE = {:?}", std::env::var("XDG_SESSION_TYPE").ok());
-    println!("WAYLAND_DISPLAY  = {:?}", std::env::var("WAYLAND_DISPLAY").ok());
+    println!(
+        "XDG_SESSION_TYPE = {:?}",
+        std::env::var("XDG_SESSION_TYPE").ok()
+    );
+    println!(
+        "WAYLAND_DISPLAY  = {:?}",
+        std::env::var("WAYLAND_DISPLAY").ok()
+    );
     println!("DISPLAY          = {:?}", std::env::var("DISPLAY").ok());
     println!();
 

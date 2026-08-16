@@ -11,7 +11,6 @@
 use std::sync::{Arc, Mutex};
 
 use parakeet_rs::{Nemotron, NemotronMode};
-use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::insertion::{self, Capabilities, InsertError, InsertMethod};
@@ -26,15 +25,6 @@ struct Session {
 
 #[derive(Default, Clone)]
 pub struct DictationState(Arc<Mutex<Option<Session>>>);
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase", tag = "event")]
-pub enum DictationEvent {
-    /// Text decoded so far. Superseded by the next partial.
-    Partial { text: String },
-    Final { text: String },
-    Error { message: String },
-}
 
 /// Begin a dictation session with the given model.
 ///
@@ -64,14 +54,15 @@ pub async fn dictation_start(
     tauri::async_runtime::spawn_blocking(move || {
         let mut model = Nemotron::from_pretrained(&dir, None).map_err(|e| e.to_string())?;
         if model.mode() == NemotronMode::Multilingual {
-            model.set_target_lang(&language).map_err(|e| e.to_string())?;
+            model
+                .set_target_lang(&language)
+                .map_err(|e| e.to_string())?;
         }
         model.reset();
-        // Open the input connection now rather than at insertion time: the
-        // Wayland portal handshake takes seconds, and doing it here hides that
-        // behind the user speaking. Failure is not fatal — they may only want
-        // the transcript — so it is reported at insertion instead.
-        let _ = crate::insertion::paste::warm_up();
+        // NB: the input connection is *not* opened here. On Wayland that
+        // handshake raises the RemoteDesktop portal dialog, which steals focus
+        // from whatever the user was typing into — the worst possible moment.
+        // It is warmed up at app startup instead (see `lib.rs`).
 
         let mut slot = state.0.lock().map_err(|_| "dictation state poisoned")?;
         *slot = Some(Session {

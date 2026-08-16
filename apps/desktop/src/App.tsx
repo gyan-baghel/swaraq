@@ -598,8 +598,8 @@ function SettingsPanel({
                 update({ insertMethod: value as AppSettings["insertMethod"] })
               }
             >
-              <option value="paste">Paste (fast)</option>
               <option value="type">Type (keeps clipboard)</option>
+              <option value="paste">Paste (faster, uses clipboard)</option>
             </Select>
           </Control>
         </div>

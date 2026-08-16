@@ -153,11 +153,15 @@ impl TextInsertionBackend for ClipboardOnlyBackend {
     }
 
     async fn replace_selection(&self, _text: &str) -> Result<(), InsertError> {
-        Err(InsertError::Unsupported("no input simulation available".into()))
+        Err(InsertError::Unsupported(
+            "no input simulation available".into(),
+        ))
     }
 
     async fn selected_text(&self) -> Result<Option<String>, InsertError> {
-        Err(InsertError::Unsupported("no accessibility API available".into()))
+        Err(InsertError::Unsupported(
+            "no accessibility API available".into(),
+        ))
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -193,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn paste_is_the_default_method() {
-        assert_eq!(InsertMethod::default(), InsertMethod::Paste);
+    fn typing_is_the_default_method() {
+        assert_eq!(InsertMethod::default(), InsertMethod::Type);
     }
 }

@@ -42,8 +42,7 @@ impl Default for WindowsBackend {
 }
 
 fn automation() -> Result<UIAutomation, InsertError> {
-    UIAutomation::new()
-        .map_err(|e| InsertError::Backend(format!("UI Automation unavailable: {e}")))
+    UIAutomation::new().map_err(|e| InsertError::Backend(format!("UI Automation unavailable: {e}")))
 }
 
 /// Read the selection from the focused control via `TextPattern`.

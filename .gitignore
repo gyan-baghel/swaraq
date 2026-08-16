@@ -4,3 +4,4 @@ target/
 models/
 .DS_Store
 *.local
+Handy/

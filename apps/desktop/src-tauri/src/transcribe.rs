@@ -348,10 +348,7 @@ async fn download_all(
             continue;
         }
 
-        let url = format!(
-            "https://huggingface.co/{}/resolve/main/{}",
-            m.repo, remote
-        );
+        let url = format!("https://huggingface.co/{}/resolve/main/{}", m.repo, remote);
         let response = client
             .get(&url)
             .send()
@@ -361,8 +358,7 @@ async fn download_all(
             .map_err(|e| format!("Download of {local} failed: {e}"))?;
 
         let part = dir.join(format!("{local}.part"));
-        let mut file =
-            fs::File::create(&part).map_err(|e| format!("Cannot write {local}: {e}"))?;
+        let mut file = fs::File::create(&part).map_err(|e| format!("Cannot write {local}: {e}"))?;
         let mut stream = response.bytes_stream();
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|e| format!("Transfer of {local} interrupted: {e}"))?;
@@ -513,7 +509,9 @@ mod tests {
 
     #[test]
     fn only_multilingual_models_offer_languages() {
-        assert!(model_languages("nemotron-en-int8".into()).unwrap().is_empty());
+        assert!(model_languages("nemotron-en-int8".into())
+            .unwrap()
+            .is_empty());
         let multi = model_languages("nemotron-multi".into()).unwrap();
         assert!(multi.contains(&"auto".to_string()));
         assert!(multi.contains(&"en-US".to_string()));

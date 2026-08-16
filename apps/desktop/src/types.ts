@@ -54,5 +54,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   microphoneId: "default",
   autoCopy: false,
   confirmDiscard: true,
-  insertMethod: "paste",
+  insertMethod: "type",
 };
