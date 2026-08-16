@@ -42,18 +42,17 @@ export const textInsertion: TextInsertionBackend = {
 
 // --- dictation session ------------------------------------------------------
 
-export function dictationStart(model: string, language: string): Promise<void> {
-  return invoke<void>("dictation_start", { modelId: model, language });
+export function dictationStart(
+  model: string,
+  language: string,
+  device: string | null,
+): Promise<void> {
+  return invoke<void>("dictation_start", { modelId: model, language, device });
 }
 
-/** Feed a chunk of 16 kHz mono PCM; resolves with the transcript so far. */
-export function dictationPush(chunk: Float32Array): Promise<string> {
-  const bytes = new Uint8Array(
-    chunk.buffer,
-    chunk.byteOffset,
-    chunk.byteLength,
-  );
-  return invoke<string>("dictation_push", bytes);
+/** Microphone names reported by the native audio backend. */
+export function audioDevices(): Promise<string[]> {
+  return invoke<string[]>("audio_devices");
 }
 
 /** Finish the utterance. Returns the final text whether or not it was inserted. */

@@ -19,12 +19,6 @@ export interface AppSettings {
   insertMethod: "paste" | "type";
 }
 
-export interface AudioResult {
-  samples: Float32Array;
-  sampleRate: number;
-  durationSec: number;
-}
-
 /** One entry in the downloadable model catalog, as reported by Rust. */
 export interface ModelInfo {
   id: string;

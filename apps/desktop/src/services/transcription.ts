@@ -29,24 +29,3 @@ export function downloadModel(
   channel.onmessage = onProgress;
   return invoke<void>("download_model", { id, onProgress: channel });
 }
-
-/**
- * Send 16 kHz mono PCM for transcription.
- *
- * The samples go over as the raw request body rather than JSON — a 30 s clip
- * is ~1.9 MB of floats, which JSON would inflate roughly fivefold. Model and
- * language ride along as invoke headers.
- */
-export function transcribe(
-  samples: Float32Array,
-  options: { model: string; language: string },
-): Promise<string> {
-  const bytes = new Uint8Array(
-    samples.buffer,
-    samples.byteOffset,
-    samples.byteLength,
-  );
-  return invoke<string>("transcribe", bytes, {
-    headers: { "x-model": options.model, "x-language": options.language },
-  });
-}

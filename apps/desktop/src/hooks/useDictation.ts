@@ -1,19 +1,16 @@
-import { emit } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
 import {
   currentMonitor,
   PhysicalPosition,
   Window,
 } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AudioRecorder } from "../services/audioRecorder";
 import {
   dictationCancel,
-  dictationPush,
   dictationStart,
   dictationStop,
 } from "../services/insertion";
 import type { AppSettings } from "../types";
-import type { HudState } from "../windows/Hud";
 
 /** Sit the HUD above the taskbar, horizontally centred. */
 async function positionHud(hud: Window) {
@@ -28,31 +25,32 @@ async function positionHud(hud: Window) {
   );
 }
 
+export interface DictationOptions {
+  /** False for the in-app scratchpad, which shows text instead of typing it. */
+  insert?: boolean;
+  /** Skip the HUD when the main window is already showing progress. */
+  hud?: boolean;
+}
+
 /**
- * Drives a dictation session: stream audio to the model while the user speaks,
- * then insert the finished text wherever their cursor is.
+ * Runs a dictation session.
  *
- * Shares the caller's recorder — there is only one microphone, and the in-app
- * scratchpad uses the same one.
+ * Audio, transcription and the HUD's contents all live in Rust — this only
+ * starts and stops sessions and manages the HUD window. Nothing here touches
+ * the microphone, which is why the webview never asks for permission.
  */
-export function useDictation(
-  recorder: React.RefObject<AudioRecorder>,
-  settings: AppSettings,
-) {
+export function useDictation(settings: AppSettings) {
   const [active, setActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Read inside callbacks that outlive a render, so the hotkey never acts on a
-  // stale model or language.
+  const [lastTranscript, setLastTranscript] = useState("");
+
+  // Read inside callbacks that outlive a render, so the global hotkey never
+  // acts on a stale model or language.
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  // `active` is captured by the event listener; a ref keeps toggle correct
-  // without re-registering the listener on every state change.
   const activeRef = useRef(false);
   const busyRef = useRef(false);
-
-  const pushHud = useCallback(async (state: HudState) => {
-    await emit("dictation-state", state);
-  }, []);
+  const optionsRef = useRef<DictationOptions>({ insert: true, hud: true });
 
   const showHud = useCallback(async (visible: boolean) => {
     const hud = await Window.getByLabel("hud");
@@ -65,96 +63,88 @@ export function useDictation(
     }
   }, []);
 
-  const start = useCallback(async () => {
-    const { model, language, microphoneId } = settingsRef.current;
-    setError(null);
-    await dictationStart(model, language);
-    await recorder.current.requestPermission(microphoneId);
-
-    let latest = "";
-    await recorder.current.start({
-      onLevel: (level) => {
-        void pushHud({ phase: "listening", text: latest, level });
-      },
-      onChunk: (chunk) => {
-        // Fire and forget: a slow decode must not stall audio capture. Chunks
-        // are appended in order on the Rust side regardless of when they land.
-        void dictationPush(chunk)
-          .then((text) => {
-            latest = text;
-          })
-          .catch(() => undefined);
-      },
-    });
-
-    activeRef.current = true;
-    setActive(true);
-    await showHud(true);
-    await pushHud({ phase: "listening", text: "", level: 0 });
-  }, [pushHud, recorder, showHud]);
+  const start = useCallback(
+    async (options: DictationOptions) => {
+      const { model, language, microphoneId } = settingsRef.current;
+      optionsRef.current = options;
+      setError(null);
+      await dictationStart(
+        model,
+        language,
+        microphoneId === "default" ? null : microphoneId,
+      );
+      activeRef.current = true;
+      setActive(true);
+      if (options.hud !== false) await showHud(true);
+    },
+    [showHud],
+  );
 
   const stop = useCallback(async () => {
     activeRef.current = false;
     setActive(false);
-
-    // Flush the tail: an utterance rarely ends on a chunk boundary, and those
-    // last few hundred milliseconds are usually the end of a word.
-    const tail = recorder.current.takePending();
-    recorder.current.stop();
-    await pushHud({ phase: "transcribing", text: "", level: 0 });
-    if (tail.length > 0) {
-      await dictationPush(tail).catch(() => undefined);
-    }
-
+    const options = optionsRef.current;
     try {
-      const text = await dictationStop(true, settingsRef.current.insertMethod);
-      await pushHud({
-        phase: "inserted",
-        text,
-        level: 0,
-        message: text ? undefined : "No speech detected",
-      });
+      const text = await dictationStop(
+        options.insert !== false,
+        settingsRef.current.insertMethod,
+      );
+      setLastTranscript(text);
+      return text;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       setError(message);
-      await pushHud({ phase: "error", text: "", level: 0, message });
-      // Leave the failure on screen long enough to read.
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-    }
-    await showHud(false);
-  }, [pushHud, recorder, showHud]);
-
-  const toggle = useCallback(async () => {
-    // The hotkey can be hit twice in quick succession; without this the second
-    // press would start a session while the first is still finalizing.
-    if (busyRef.current) return;
-    busyRef.current = true;
-    try {
-      if (activeRef.current) await stop();
-      else await start();
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      setError(message);
-      activeRef.current = false;
-      setActive(false);
-      recorder.current.dispose();
-      await dictationCancel().catch(() => undefined);
-      await pushHud({ phase: "error", text: "", level: 0, message });
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      await showHud(false);
+      throw cause;
     } finally {
-      busyRef.current = false;
+      if (options.hud !== false) {
+        // Leave the result on screen briefly rather than snapping away.
+        setTimeout(() => void showHud(false), 900);
+      }
     }
-  }, [pushHud, recorder, showHud, start, stop]);
+  }, [showHud]);
 
+  const toggle = useCallback(
+    async (options: DictationOptions = { insert: true, hud: true }) => {
+      // The hotkey can be hit twice in quick succession; without this the
+      // second press would start a session while the first is still finishing.
+      if (busyRef.current) return;
+      busyRef.current = true;
+      try {
+        if (activeRef.current) await stop();
+        else await start(options);
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        setError(message);
+        activeRef.current = false;
+        setActive(false);
+        await dictationCancel().catch(() => undefined);
+        await showHud(false);
+      } finally {
+        busyRef.current = false;
+      }
+    },
+    [showHud, start, stop],
+  );
+
+  // The global hotkey arrives as an event from Rust, whichever mechanism
+  // caught it (GNOME keybinding on Wayland, global-shortcut elsewhere).
   useEffect(() => {
-    const pending = import("@tauri-apps/api/event").then(({ listen }) =>
-      listen("dictation-toggle", () => void toggle()),
-    );
+    const pending = listen("dictation-toggle", () => void toggle());
     return () => {
       void pending.then((unlisten) => unlisten());
     };
   }, [toggle]);
 
-  return { active, error, toggle };
+  // Trailing silence detected by the VAD: finish exactly as a second keypress
+  // would, so insertion still happens.
+  useEffect(() => {
+    const pending = listen("dictation-auto-stop", () => {
+      if (activeRef.current && !busyRef.current) void toggle();
+    });
+    return () => {
+      void pending.then((unlisten) => unlisten());
+    };
+  }, [toggle]);
+
+  return { active, error, lastTranscript, toggle };
 }

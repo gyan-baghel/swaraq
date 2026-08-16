@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
-import {
-  CHUNK_SAMPLES,
-  CHUNK_SECONDS,
-  concatSamples,
-  TARGET_SAMPLE_RATE,
-} from "./services/audioRecorder";
-import { PCM_PROCESSOR_NAME, PCM_WORKLET_SOURCE } from "./services/pcmWorklet";
 import { sanitizeSettings } from "./hooks/useSettings";
 import { formatBytes } from "./services/transcription";
 import { DEFAULT_SETTINGS } from "./types";
+
+// Audio capture, resampling and endpointing moved into Rust, so their tests
+// live in `src-tauri/src/audio/`. What is left here is the settings contract
+// and the presentation helpers.
 
 describe("default application settings", () => {
   it("starts with a practical local transcription configuration", () => {
@@ -23,39 +20,11 @@ describe("default application settings", () => {
   it("does not copy to the clipboard until asked", () => {
     expect(DEFAULT_SETTINGS.autoCopy).toBe(false);
   });
-});
 
-describe("audio capture", () => {
-  it("captures at the 16 kHz the speech models require", () => {
-    expect(TARGET_SAMPLE_RATE).toBe(16_000);
-  });
-
-  it("joins render quanta in order", () => {
-    const joined = concatSamples([
-      new Float32Array([0, 0.1]),
-      new Float32Array([0.2]),
-      new Float32Array([0.3, 0.4]),
-    ]);
-    expect(Array.from(joined)).toEqual(
-      [0, 0.1, 0.2, 0.3, 0.4].map((n) => Math.fround(n)),
-    );
-  });
-
-  it("returns an empty buffer when nothing was captured", () => {
-    expect(concatSamples([])).toHaveLength(0);
-  });
-
-  it("registers the processor name the recorder instantiates", () => {
-    expect(PCM_WORKLET_SOURCE).toContain(
-      `registerProcessor(${JSON.stringify(PCM_PROCESSOR_NAME)}`,
-    );
-  });
-});
-
-describe("download sizes", () => {
-  it("switches to gigabytes for the full-precision models", () => {
-    expect(formatBytes(891_800_000)).toBe("892 MB");
-    expect(formatBytes(2_594_600_000)).toBe("2.6 GB");
+  it("defaults to typing, which never touches the clipboard", () => {
+    // Pasting has to restore the previous clipboard afterwards, and that
+    // restore races the target application's read.
+    expect(DEFAULT_SETTINGS.insertMethod).toBe("type");
   });
 });
 
@@ -79,7 +48,9 @@ describe("settings migration", () => {
 
   it("keeps values whose type still matches and ignores ones that do not", () => {
     expect(sanitizeSettings({ autoCopy: true, confirmDiscard: "yes" })).toEqual(
-      { autoCopy: true },
+      {
+        autoCopy: true,
+      },
     );
   });
 
@@ -87,33 +58,20 @@ describe("settings migration", () => {
     expect(sanitizeSettings(null)).toEqual({});
     expect(sanitizeSettings("nonsense")).toEqual({});
   });
-});
 
-describe("streaming chunk size", () => {
-  it("batches render quanta into a useful decode window", () => {
-    // 128-frame quanta are ~8 ms; invoking across IPC that often would be
-    // dominated by overhead.
-    expect(CHUNK_SAMPLES).toBe(8000);
-    expect(CHUNK_SAMPLES / TARGET_SAMPLE_RATE).toBe(CHUNK_SECONDS);
-  });
-
-  it("is short enough that partials feel live", () => {
-    expect(CHUNK_SECONDS).toBeLessThanOrEqual(1);
-  });
-});
-
-describe("dictation settings", () => {
-  it("defaults to typing, which never touches the clipboard", () => {
-    expect(DEFAULT_SETTINGS.insertMethod).toBe("type");
-  });
-
-  it("survives migration from a store predating dictation", () => {
+  it("fills in fields added after the store was written", () => {
     const clean = sanitizeSettings({
       model: "nemotron-en-int8",
       autoCopy: true,
     });
     expect(clean).not.toHaveProperty("insertMethod");
-    // The caller merges over DEFAULT_SETTINGS, so the default fills the gap.
     expect({ ...DEFAULT_SETTINGS, ...clean }.insertMethod).toBe("type");
+  });
+});
+
+describe("download sizes", () => {
+  it("switches to gigabytes for the full-precision models", () => {
+    expect(formatBytes(891_800_000)).toBe("892 MB");
+    expect(formatBytes(2_594_600_000)).toBe("2.6 GB");
   });
 });

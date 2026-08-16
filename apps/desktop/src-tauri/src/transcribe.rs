@@ -162,6 +162,24 @@ const CATALOG: &[ModelSpec] = &[
     },
 ];
 
+/// Construct the right parakeet-rs loader for an architecture.
+///
+/// Shared with [`crate::dictation`], which needs a decoder of its own for
+/// non-streaming models rather than going through the batch command's cache.
+pub(crate) fn load_engine(dir: &std::path::Path, arch: Arch) -> Result<Engine, String> {
+    Ok(match arch {
+        Arch::Nemotron => Engine::Nemotron(Box::new(
+            Nemotron::from_pretrained(dir, None).map_err(|e| e.to_string())?,
+        )),
+        Arch::Tdt => Engine::Tdt(Box::new(
+            ParakeetTDT::from_pretrained(dir, None).map_err(|e| e.to_string())?,
+        )),
+        Arch::Unified => Engine::Unified(Box::new(
+            ParakeetUnified::from_pretrained(dir, None).map_err(|e| e.to_string())?,
+        )),
+    })
+}
+
 pub(crate) fn spec(id: &str) -> Result<&'static ModelSpec, String> {
     CATALOG
         .iter()
@@ -171,14 +189,14 @@ pub(crate) fn spec(id: &str) -> Result<&'static ModelSpec, String> {
 
 /// A loaded model. Nemotron has its own inherent API; TDT and Unified go
 /// through parakeet-rs's `Transcriber` trait.
-enum Engine {
+pub(crate) enum Engine {
     Nemotron(Box<Nemotron>),
     Tdt(Box<ParakeetTDT>),
     Unified(Box<ParakeetUnified>),
 }
 
 impl Engine {
-    fn run(&mut self, samples: Vec<f32>, language: &str) -> Result<String, String> {
+    pub(crate) fn run(&mut self, samples: Vec<f32>, language: &str) -> Result<String, String> {
         match self {
             Engine::Nemotron(model) => {
                 // Only the multilingual checkpoint accepts a target language;
@@ -443,18 +461,7 @@ pub async fn transcribe(
             let needs_load = !matches!(&*slot, Some((id, _)) if *id == model_id);
             if needs_load {
                 *slot = None; // drop the old model before allocating the new one
-                let engine = match m.arch {
-                    Arch::Nemotron => Engine::Nemotron(Box::new(
-                        Nemotron::from_pretrained(&dir, None).map_err(|e| e.to_string())?,
-                    )),
-                    Arch::Tdt => Engine::Tdt(Box::new(
-                        ParakeetTDT::from_pretrained(&dir, None).map_err(|e| e.to_string())?,
-                    )),
-                    Arch::Unified => Engine::Unified(Box::new(
-                        ParakeetUnified::from_pretrained(&dir, None).map_err(|e| e.to_string())?,
-                    )),
-                };
-                *slot = Some((model_id.clone(), engine));
+                *slot = Some((model_id.clone(), load_engine(&dir, m.arch)?));
             }
 
             let (_, engine) = slot.as_mut().expect("just populated");

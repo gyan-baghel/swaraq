@@ -1,116 +1,290 @@
 //! Live dictation: stream speech to text and put it where the cursor is.
 //!
-//! Distinct from the batch [`crate::transcribe::transcribe`] command, which
-//! still backs the in-app scratchpad. Here audio is fed in as it is captured so
-//! partial text can be shown while the user is still talking.
+//! Audio is captured natively (see [`crate::audio`]) and fed to the model in
+//! this process — it never crosses the IPC boundary. The frontend only renders
+//! what it is told over the `dictation-state` event.
 //!
-//! Only the **final** text is ever inserted. Streaming partials get revised as
-//! more context arrives, and a keystroke sent to another application cannot be
-//! taken back — so partials are display-only.
+//! Three threads are involved, and the split matters:
+//!
+//! - the **audio thread** owned by `cpal`, which must never block;
+//! - a **worker thread** per session, which runs ONNX inference (tens of
+//!   milliseconds a chunk — far too slow for the audio callback);
+//! - the **main thread**, which starts and stops sessions.
+//!
+//! Only the **final** text is inserted. Streaming partials get revised as more
+//! context arrives, and a keystroke sent to another application cannot be taken
+//! back — so partials are display-only.
 
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
 use parakeet_rs::{Nemotron, NemotronMode};
-use tauri::{AppHandle, State};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
 
+use crate::audio::{Block, Capture, Endpoint, Endpointer, VadConfig};
 use crate::insertion::{self, Capabilities, InsertError, InsertMethod};
-use crate::transcribe::{is_installed, model_dir, spec, Arch};
+use crate::transcribe::{is_installed, load_engine, model_dir, spec, Arch, Engine};
 
-/// A dictation session in progress.
-struct Session {
-    model: Box<Nemotron>,
-    /// Everything decoded so far this utterance.
-    text: String,
+/// How a session turns audio into text.
+///
+/// Nemotron is cache-aware streaming, so chunks go straight in and partial text
+/// comes back as the user speaks. TDT and Unified decode a finished utterance in
+/// one pass, so their audio is buffered and transcribed at stop — no partials,
+/// but the model still works rather than being unusable from the UI.
+enum Decoder {
+    Streaming(Box<parakeet_rs::Nemotron>),
+    Buffered {
+        engine: Box<Engine>,
+        samples: Vec<f32>,
+        language: String,
+    },
 }
 
-#[derive(Default, Clone)]
-pub struct DictationState(Arc<Mutex<Option<Session>>>);
+impl Decoder {
+    /// Feed a chunk. Returns newly decoded text, if this decoder produces any
+    /// before the end of the utterance.
+    fn push(&mut self, samples: &[f32]) -> Result<Option<String>, String> {
+        match self {
+            Decoder::Streaming(model) => model
+                .transcribe_chunk(samples)
+                .map(|t| if t.is_empty() { None } else { Some(t) })
+                .map_err(|e| e.to_string()),
+            Decoder::Buffered { samples: buf, .. } => {
+                buf.extend_from_slice(samples);
+                Ok(None)
+            }
+        }
+    }
+
+    /// Produce whatever remains once the audio has ended.
+    fn finish(&mut self) -> Result<Option<String>, String> {
+        match self {
+            Decoder::Streaming(_) => Ok(None),
+            Decoder::Buffered {
+                engine,
+                samples,
+                language,
+            } => {
+                if samples.is_empty() {
+                    return Ok(None);
+                }
+                let taken = std::mem::take(samples);
+                engine.run(taken, language).map(Some)
+            }
+        }
+    }
+
+    fn streams(&self) -> bool {
+        matches!(self, Decoder::Streaming(_))
+    }
+}
+
+/// What the HUD renders. Mirrors `HudState` in `src/windows/Hud.tsx`.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HudState {
+    pub phase: &'static str,
+    pub text: String,
+    pub level: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+fn emit_hud(app: &AppHandle, state: HudState) {
+    let _ = app.emit("dictation-state", state);
+}
+
+/// A running session: the worker owns the model, this owns the controls.
+struct Running {
+    /// Dropping this ends the worker loop.
+    audio_tx: Option<Sender<Block>>,
+    /// Transcript so far, shared with the worker.
+    text: Arc<Mutex<String>>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+#[derive(Clone)]
+pub struct DictationState {
+    running: Arc<Mutex<Option<Running>>>,
+    capture: Arc<Capture>,
+}
+
+impl Default for DictationState {
+    fn default() -> Self {
+        Self {
+            running: Arc::new(Mutex::new(None)),
+            capture: Arc::new(Capture::new()),
+        }
+    }
+}
 
 /// Begin a dictation session with the given model.
 ///
-/// Loading is deliberately part of start rather than lazy on first audio: it
-/// takes ~3 s for a Nemotron checkpoint, and paying that while the user is
-/// already speaking would drop the beginning of the utterance.
+/// The model is loaded before capture starts: a Nemotron checkpoint takes
+/// around three seconds to load, and paying that while the user is already
+/// talking would clip the start of the utterance.
 #[tauri::command]
 pub async fn dictation_start(
     app: AppHandle,
     state: State<'_, DictationState>,
     model_id: String,
     language: String,
+    device: Option<String>,
 ) -> Result<(), String> {
     let m = spec(&model_id)?;
-    if m.arch != Arch::Nemotron {
-        return Err(format!(
-            "{} cannot stream. Choose a Nemotron model for dictation.",
-            m.label
-        ));
-    }
     if !is_installed(&app, m) {
         return Err(format!("Model '{}' is not downloaded yet.", m.label));
     }
     let dir = model_dir(&app, &model_id)?;
-
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut model = Nemotron::from_pretrained(&dir, None).map_err(|e| e.to_string())?;
-        if model.mode() == NemotronMode::Multilingual {
-            model
-                .set_target_lang(&language)
-                .map_err(|e| e.to_string())?;
-        }
-        model.reset();
-        // NB: the input connection is *not* opened here. On Wayland that
-        // handshake raises the RemoteDesktop portal dialog, which steals focus
-        // from whatever the user was typing into — the worst possible moment.
-        // It is warmed up at app startup instead (see `lib.rs`).
 
-        let mut slot = state.0.lock().map_err(|_| "dictation state poisoned")?;
-        *slot = Some(Session {
-            model: Box::new(model),
-            text: String::new(),
-        });
-        Ok::<_, String>(())
-    })
-    .await
-    .map_err(|e| format!("could not start dictation: {e}"))?
-}
-
-/// Feed a chunk of 16 kHz mono `f32` PCM and get the text so far.
-///
-/// Raw request body for the same reason the batch path uses one: this is called
-/// several times a second and JSON-encoding floats would dominate the cost.
-#[tauri::command]
-pub async fn dictation_push(
-    request: tauri::ipc::Request<'_>,
-    state: State<'_, DictationState>,
-) -> Result<String, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Audio must be sent as a raw request body.".into());
-    };
-    if bytes.len() % 4 != 0 {
-        return Err("Audio buffer is not a whole number of f32 samples.".into());
+    // Refuse rather than silently replacing a live session; two models resident
+    // at once is over a gigabyte.
+    if state
+        .running
+        .lock()
+        .map_err(|_| "state poisoned")?
+        .is_some()
+    {
+        return Err("dictation is already running".into());
     }
-    let samples: Vec<f32> = bytes
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        .collect();
 
-    let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut slot = state.0.lock().map_err(|_| "dictation state poisoned")?;
-        let session = slot
-            .as_mut()
-            .ok_or_else(|| "no dictation session is running".to_string())?;
-
-        let emitted = session
-            .model
-            .transcribe_chunk(&samples)
-            .map_err(|e| e.to_string())?;
-        session.text.push_str(&emitted);
-        Ok::<_, String>(session.text.clone())
+    let app_for_worker = app.clone();
+    let arch = m.arch;
+    let (decoder, endpointer) = tauri::async_runtime::spawn_blocking(move || {
+        let decoder = if arch == Arch::Nemotron {
+            let mut model = Nemotron::from_pretrained(&dir, None).map_err(|e| e.to_string())?;
+            if model.mode() == NemotronMode::Multilingual {
+                model
+                    .set_target_lang(&language)
+                    .map_err(|e| e.to_string())?;
+            }
+            model.reset();
+            Decoder::Streaming(Box::new(model))
+        } else {
+            Decoder::Buffered {
+                engine: Box::new(load_engine(&dir, arch)?),
+                samples: Vec::new(),
+                language,
+            }
+        };
+        let endpointer = Endpointer::new(VadConfig::default())?;
+        Ok::<_, String>((decoder, endpointer))
     })
     .await
-    .map_err(|e| format!("dictation chunk failed: {e}"))?
+    .map_err(|e| format!("could not start dictation: {e}"))??;
+
+    let text = Arc::new(Mutex::new(String::new()));
+    let (audio_tx, audio_rx) = mpsc::channel::<Block>();
+
+    let worker_text = Arc::clone(&text);
+    let worker_state = state.clone();
+    let worker = std::thread::Builder::new()
+        .name("dictation-worker".into())
+        .spawn(move || {
+            let mut decoder = decoder;
+            let mut endpointer = endpointer;
+            let streams = decoder.streams();
+
+            // Ends when the sender is dropped, i.e. when the session stops.
+            while let Ok(block) = audio_rx.recv() {
+                let finished = matches!(endpointer.push(&block.samples), Endpoint::Finished);
+
+                match decoder.push(&block.samples) {
+                    Ok(Some(emitted)) => {
+                        if let Ok(mut t) = worker_text.lock() {
+                            t.push_str(&emitted);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        emit_hud(
+                            &app_for_worker,
+                            HudState {
+                                phase: "error",
+                                text: String::new(),
+                                level: 0.0,
+                                message: Some(e.to_string()),
+                            },
+                        );
+                        break;
+                    }
+                }
+
+                // A buffered decoder has nothing to show yet; sending its empty
+                // string would blank the HUD on every block.
+                let snapshot = if streams {
+                    worker_text.lock().map(|t| t.clone()).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                emit_hud(
+                    &app_for_worker,
+                    HudState {
+                        phase: "listening",
+                        text: snapshot,
+                        level: block.rms,
+                        message: None,
+                    },
+                );
+
+                if finished {
+                    // Trailing silence: tell the frontend to finish so the
+                    // normal stop path runs, including insertion.
+                    let _ = app_for_worker.emit("dictation-auto-stop", ());
+                    // Stop pulling audio; the frontend's stop call does the rest.
+                    worker_state.capture.stop();
+                }
+            }
+
+            // The audio has ended. A buffered decoder does all its work here.
+            match decoder.finish() {
+                Ok(Some(text)) => {
+                    if let Ok(mut t) = worker_text.lock() {
+                        t.push_str(&text);
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => emit_hud(
+                    &app_for_worker,
+                    HudState {
+                        phase: "error",
+                        text: String::new(),
+                        level: 0.0,
+                        message: Some(e),
+                    },
+                ),
+            }
+        })
+        .map_err(|e| format!("could not spawn the dictation worker: {e}"))?;
+
+    // The sink runs on the audio thread: hand the block straight to the worker
+    // and return. A failed send means the session already ended.
+    let sink_tx = audio_tx.clone();
+    state.capture.start(
+        device,
+        Box::new(move |block| {
+            let _ = sink_tx.send(block);
+        }),
+    )?;
+
+    *state.running.lock().map_err(|_| "state poisoned")? = Some(Running {
+        audio_tx: Some(audio_tx),
+        text,
+        worker: Some(worker),
+    });
+
+    emit_hud(
+        &app,
+        HudState {
+            phase: "listening",
+            text: String::new(),
+            level: 0.0,
+            message: None,
+        },
+    );
+    Ok(())
 }
 
 /// End the session and optionally insert the result at the cursor.
@@ -119,23 +293,42 @@ pub async fn dictation_push(
 /// insertion was declined or unavailable.
 #[tauri::command]
 pub async fn dictation_stop(
+    app: AppHandle,
     state: State<'_, DictationState>,
     insert: bool,
     method: InsertMethod,
 ) -> Result<String, String> {
-    let state_inner = state.inner().clone();
+    let state = state.inner().clone();
+    emit_hud(
+        &app,
+        HudState {
+            phase: "transcribing",
+            text: String::new(),
+            level: 0.0,
+            message: None,
+        },
+    );
+
     let text = tauri::async_runtime::spawn_blocking(move || {
-        let mut slot = state_inner
-            .0
+        state.capture.stop();
+
+        let mut slot = state
+            .running
             .lock()
-            .map_err(|_| "dictation state poisoned".to_string())?;
-        // Take the session out entirely: the model is hundreds of MB and there
-        // is no reason to hold it between utterances here — the batch path has
-        // its own cache.
-        let session = slot
-            .take()
-            .ok_or_else(|| "no dictation session is running".to_string())?;
-        Ok::<_, String>(session.text)
+            .map_err(|_| "state poisoned".to_string())?;
+        let Some(mut running) = slot.take() else {
+            return Err("no dictation session is running".to_string());
+        };
+
+        // Dropping the sender ends the worker loop once it has drained the
+        // audio still queued — which is how the tail of the utterance gets
+        // transcribed rather than discarded.
+        running.audio_tx.take();
+        if let Some(worker) = running.worker.take() {
+            let _ = worker.join();
+        }
+        let text = running.text.lock().map(|t| t.clone()).unwrap_or_default();
+        Ok::<_, String>(text)
     })
     .await
     .map_err(|e| format!("could not stop dictation: {e}"))??;
@@ -147,14 +340,40 @@ pub async fn dictation_stop(
             .await
             .map_err(|e| e.to_string())?;
     }
+
+    emit_hud(
+        &app,
+        HudState {
+            phase: "inserted",
+            text: text.clone(),
+            level: 0.0,
+            message: if text.is_empty() {
+                Some("No speech detected".into())
+            } else {
+                None
+            },
+        },
+    );
     Ok(text)
+}
+
+/// Microphone names for the settings picker.
+#[tauri::command]
+pub fn audio_devices() -> Vec<String> {
+    crate::audio::input_devices()
 }
 
 /// Discard a session without transcribing or inserting.
 #[tauri::command]
 pub fn dictation_cancel(state: State<'_, DictationState>) {
-    if let Ok(mut slot) = state.0.lock() {
-        *slot = None;
+    state.capture.stop();
+    if let Ok(mut slot) = state.running.lock() {
+        if let Some(mut running) = slot.take() {
+            // Drop the sender so the worker exits, but do not join: cancel is
+            // called from error paths where blocking the caller is unhelpful,
+            // and the worker will finish on its own.
+            running.audio_tx.take();
+        }
     }
 }
 

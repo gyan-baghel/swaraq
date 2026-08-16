@@ -1,12 +1,12 @@
+import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   Check,
   ChevronDown,
   Copy,
-  Keyboard,
   Download,
+  Keyboard,
   Languages,
-  Loader2,
   Mic,
   Radio,
   RotateCcw,
@@ -21,14 +21,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useDictation } from "./hooks/useDictation";
 import { useSettings } from "./hooks/useSettings";
-import { AudioRecorder } from "./services/audioRecorder";
 import {
+  audioDevices,
   globalShortcutStatus,
   installGlobalShortcut,
   insertionCapabilities,
@@ -40,25 +39,24 @@ import {
   formatBytes,
   listModels,
   modelLanguages,
-  transcribe,
   unloadModel,
 } from "./services/transcription";
-import type { AppSettings, ModelInfo, RecordingStatus } from "./types";
+import type { AppSettings, ModelInfo } from "./types";
+import type { HudState } from "./windows/Hud";
 
 function App() {
-  const recorder = useRef(new AudioRecorder());
-  const [status, setStatus] = useState<RecordingStatus>("idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState("");
   const [copied, setCopied] = useState(false);
   const [level, setLevel] = useState(0);
+  const [partial, setPartial] = useState("");
   const [models, setModels] = useState<ModelInfo[]>([]);
   const { settings, update, reset, ready } = useSettings();
-  const dictation = useDictation(recorder, settings);
+  const dictation = useDictation(settings);
 
-  const busy = status === "requesting-permission" || status === "processing";
   const model = models.find((m) => m.id === settings.model);
+  const recording = dictation.active;
 
   const refreshModels = useCallback(async () => {
     try {
@@ -82,73 +80,42 @@ function App() {
     update({ model: fallback.id });
   }, [models, ready, settings.model, update]);
 
-  const start = useCallback(async () => {
+  // Level and partial text are produced by the Rust worker; the same event
+  // drives the HUD. Listening here keeps the main window in step when it is
+  // the visible surface.
+  useEffect(() => {
+    const pending = listen<HudState>("dictation-state", (event) => {
+      setLevel(event.payload.level);
+      if (event.payload.phase === "listening") setPartial(event.payload.text);
+    });
+    return () => {
+      void pending.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  /** In-app recording: transcribe and show, rather than typing elsewhere. */
+  const toggleScratchpad = useCallback(async () => {
     setError(null);
     setCopied(false);
-    setStatus("requesting-permission");
-    try {
-      await recorder.current.requestPermission(settings.microphoneId);
-      await recorder.current.start({ onLevel: setLevel });
-      setStatus("recording");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      setStatus("error");
-    }
-  }, [settings.microphoneId]);
-
-  const stop = useCallback(async () => {
-    const result = recorder.current.stop();
-    setLevel(0);
-    if (result.samples.length === 0) {
-      setError("Nothing was recorded.");
-      setStatus("error");
+    if (!dictation.active) {
+      setPartial("");
+      await dictation.toggle({ insert: false, hud: false });
       return;
     }
+    await dictation.toggle();
+    setLevel(0);
+  }, [dictation]);
 
-    setStatus("processing");
-    try {
-      const text = (
-        await transcribe(result.samples, {
-          model: settings.model,
-          language: settings.language,
-        })
-      ).trim();
-      setTranscript(text);
-      setStatus("complete");
-      if (text && settings.autoCopy) {
-        await writeText(text);
-        setCopied(true);
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      setStatus("error");
+  useEffect(() => {
+    if (dictation.lastTranscript) {
+      setTranscript(dictation.lastTranscript);
+      setPartial("");
     }
-  }, [settings.autoCopy, settings.language, settings.model]);
-
-  const toggle = useCallback(() => {
-    if (status === "recording") void stop();
-    else if (!busy) void start();
-  }, [busy, start, status, stop]);
+  }, [dictation.lastTranscript]);
 
   useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if (
-        !(event.metaKey || event.ctrlKey) ||
-        !event.shiftKey ||
-        event.code !== "Space"
-      )
-        return;
-      event.preventDefault();
-      toggle();
-    };
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, [toggle]);
-
-  useEffect(() => {
-    const current = recorder.current;
-    return () => current.dispose();
-  }, []);
+    if (dictation.error) setError(dictation.error);
+  }, [dictation.error]);
 
   const copy = async () => {
     await writeText(transcript);
@@ -163,11 +130,11 @@ function App() {
     )
       return;
     setTranscript("");
+    setPartial("");
     setCopied(false);
-    setStatus("idle");
   };
 
-  const recording = status === "recording";
+  const shown = partial || transcript;
 
   return (
     <main className="relative grid min-h-screen grid-rows-[1fr_auto] overflow-hidden bg-black text-white">
@@ -188,21 +155,17 @@ function App() {
             type="button"
             aria-label={recording ? "Stop recording" : "Start recording"}
             aria-pressed={recording}
-            disabled={busy}
-            onClick={toggle}
+            onClick={() => void toggleScratchpad()}
             className={[
               "group relative grid size-48 place-items-center rounded-full border transition-all duration-500",
               "focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-white",
-              "disabled:cursor-wait",
               recording
                 ? "border-white bg-white text-black shadow-[0_0_90px_rgba(255,255,255,0.28)]"
                 : "border-white/15 bg-black text-white hover:scale-[1.03] hover:border-white/40 hover:bg-white hover:text-black",
-              status === "error" ? "border-red-500/70" : "",
+              error ? "border-red-500/70" : "",
             ].join(" ")}
           >
-            {status === "processing" ? (
-              <Loader2 className="size-16 animate-spin" strokeWidth={1.2} />
-            ) : recording ? (
+            {recording ? (
               <Square
                 className="size-16"
                 fill="currentColor"
@@ -218,14 +181,9 @@ function App() {
           aria-live="polite"
           className="h-5 text-xs tracking-wide text-white/40"
         >
-          {status === "requesting-permission" && "Waiting for the microphone…"}
           {recording && "Listening — press again to transcribe"}
-          {status === "processing" && "Transcribing on-device…"}
-          {status === "complete" && !transcript && "No speech detected"}
-          {status === "complete" &&
-            transcript &&
-            (copied ? "Copied to clipboard" : "Done")}
-          {status === "idle" && !transcript && "Ctrl/Cmd + Shift + Space"}
+          {!recording && !shown && "Ctrl/Cmd + Shift + Space"}
+          {!recording && shown && (copied ? "Copied to clipboard" : "Done")}
         </p>
 
         {error && (
@@ -251,37 +209,39 @@ function App() {
         )}
       </div>
 
-      {transcript && (
+      {shown && (
         <section
           aria-label="Transcript"
           className="mx-auto mb-24 w-full max-w-2xl px-8"
         >
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
             <p className="max-h-52 overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap text-white/85">
-              {transcript}
+              {shown}
             </p>
-            <div className="mt-4 flex items-center gap-2 border-t border-white/[0.08] pt-3">
-              <button
-                type="button"
-                onClick={() => void copy()}
-                className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/60 transition hover:border-white/30 hover:text-white"
-              >
-                {copied ? (
-                  <Check className="size-3.5" />
-                ) : (
-                  <Copy className="size-3.5" />
-                )}
-                {copied ? "Copied" : "Copy"}
-              </button>
-              <button
-                type="button"
-                onClick={clear}
-                aria-label="Clear transcript"
-                className="ml-auto grid size-8 place-items-center rounded-full border border-white/10 text-white/40 transition hover:border-white/30 hover:text-white"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            </div>
+            {!partial && (
+              <div className="mt-4 flex items-center gap-2 border-t border-white/[0.08] pt-3">
+                <button
+                  type="button"
+                  onClick={() => void copy()}
+                  className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/60 transition hover:border-white/30 hover:text-white"
+                >
+                  {copied ? (
+                    <Check className="size-3.5" />
+                  ) : (
+                    <Copy className="size-3.5" />
+                  )}
+                  {copied ? "Copied" : "Copy"}
+                </button>
+                <button
+                  type="button"
+                  onClick={clear}
+                  aria-label="Clear transcript"
+                  className="ml-auto grid size-8 place-items-center rounded-full border border-white/10 text-white/40 transition hover:border-white/30 hover:text-white"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -441,7 +401,7 @@ function SettingsPanel({
   onModelsChanged: () => void;
   onClose: () => void;
 }) {
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [devices, setDevices] = useState<string[]>([]);
   const [languages, setLanguages] = useState<string[]>([]);
 
   const selected = useMemo(
@@ -473,16 +433,18 @@ function SettingsPanel({
     void unloadModel().catch(() => undefined);
   };
 
-  const findMicrophones = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
-      const all = await navigator.mediaDevices.enumerateDevices();
-      setDevices(all.filter((device) => device.kind === "audioinput"));
-    } catch {
-      setDevices([]);
-    }
-  };
+  // Devices come from the native audio backend, not the webview: enumerating
+  // through `navigator.mediaDevices` would need microphone permission just to
+  // learn the names, and the webview no longer touches the microphone at all.
+  useEffect(() => {
+    let live = true;
+    audioDevices()
+      .then((found) => live && setDevices(found))
+      .catch(() => live && setDevices([]));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   return (
     <div
@@ -556,17 +518,21 @@ function SettingsPanel({
                 value={settings.microphoneId}
                 onChange={(microphoneId) => update({ microphoneId })}
               >
-                <option value="default">Default</option>
-                {devices.map((device, index) => (
-                  <option key={device.deviceId} value={device.deviceId}>
-                    {device.label || "Input " + (index + 1)}
+                <option value="default">System default</option>
+                {devices.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
                   </option>
                 ))}
               </Select>
               <button
                 type="button"
-                aria-label="Find microphones"
-                onClick={() => void findMicrophones()}
+                aria-label="Refresh microphones"
+                onClick={() =>
+                  void audioDevices()
+                    .then(setDevices)
+                    .catch(() => undefined)
+                }
                 className="grid size-10 shrink-0 place-items-center rounded-xl border border-white/10 text-white/50 hover:text-white"
               >
                 <Radio className="size-4" />

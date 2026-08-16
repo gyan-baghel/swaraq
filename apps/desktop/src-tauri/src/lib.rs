@@ -1,3 +1,4 @@
+mod audio;
 mod dictation;
 mod insertion;
 mod transcribe;
@@ -120,7 +121,7 @@ pub fn run() {
             transcribe::unload_model,
             transcribe::transcribe,
             dictation::dictation_start,
-            dictation::dictation_push,
+            dictation::audio_devices,
             dictation::dictation_stop,
             dictation::dictation_cancel,
             dictation::insertion_capabilities,

@@ -31,6 +31,14 @@ futures-util = "0.3"
 thiserror = "2"
 async-trait = "0.1"
 arboard = "3"
+# Native audio capture. Replaces webview getUserMedia: no WebKitGTK permission
+# dance, and recording keeps working while the window is hidden.
+cpal = "0.18"
+rubato = "0.16"
+# Voice activity detection. Requires ort ^2.0.0-rc.12, which resolves against
+# the rc.13 that parakeet-rs already pulls in, so there is one ONNX Runtime.
+# (vad-rs pins =2.0.0-rc.9 and would force a second copy.)
+silero = "0.6"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 
