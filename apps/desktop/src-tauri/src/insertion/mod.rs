@@ -16,8 +16,6 @@ use serde::{Deserialize, Serialize};
 
 pub mod paste;
 
-#[cfg(target_os = "linux")]
-pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(target_os = "linux")]
@@ -175,20 +173,10 @@ pub fn detect_environment() -> Environment {
 /// Build the backend for this machine.
 pub fn backend_for(kind: BackendKind) -> Box<dyn TextInsertionBackend> {
     match kind {
-        // Both Linux sessions use uinput: it injects below the compositor, so
-        // Wayland and X11 need no distinction. The portal path is kept behind
-        // an env var until uinput has proven itself on real windows.
+        // Both Linux sessions use the same backend: uinput injects below the
+        // compositor, so Wayland and X11 need no distinction at all.
         #[cfg(target_os = "linux")]
-        BackendKind::LinuxWayland | BackendKind::LinuxX11 => {
-            if std::env::var_os("WHISPER_USE_PORTAL").is_some() {
-                match kind {
-                    BackendKind::LinuxX11 => Box::new(linux::LinuxBackend::x11()),
-                    _ => Box::new(linux::LinuxBackend::wayland()),
-                }
-            } else {
-                Box::new(uinput::UinputBackend::new())
-            }
-        }
+        BackendKind::LinuxWayland | BackendKind::LinuxX11 => Box::new(uinput::UinputBackend::new()),
         #[cfg(target_os = "windows")]
         BackendKind::Windows => Box::new(windows::WindowsBackend::new()),
         #[cfg(target_os = "macos")]

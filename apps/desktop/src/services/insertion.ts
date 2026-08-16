@@ -18,10 +18,40 @@ export type InsertMethod = "paste" | "type";
 export interface Capabilities {
   insert: boolean;
   smartEditing: boolean;
-  /** e.g. `linux-wayland-libei`, for display and bug reports. */
+  /** e.g. `linux-uinput`, for display and bug reports. */
   backend: string;
   /** True for backends that have never been verified on real hardware. */
   experimental: boolean;
+  /** False where paste-vs-type is not a real choice (Linux types directly). */
+  honoursInsertMethod: boolean;
+  /** A one-time system grant is missing; offer to perform it. */
+  setupRequired: boolean;
+}
+
+/** Why typing into other windows is or is not available (Linux). */
+export interface InputAccessStatus {
+  moduleLoaded: boolean;
+  devicePresent: boolean;
+  writable: boolean;
+  layout: string | null;
+  layoutSupported: boolean;
+  ready: boolean;
+  /** One sentence explaining the current state, written for the user. */
+  detail: string;
+}
+
+export function inputAccessStatus(): Promise<InputAccessStatus | null> {
+  return invoke<InputAccessStatus | null>("input_access_status");
+}
+
+/** Runs the one-time grant behind a single polkit prompt. */
+export function grantInputAccess(): Promise<InputAccessStatus | null> {
+  return invoke<InputAccessStatus | null>("grant_input_access");
+}
+
+/** The exact script the grant will run, so it can be shown before prompting. */
+export function inputAccessScript(): Promise<string> {
+  return invoke<string>("input_access_script");
 }
 
 export function insertionCapabilities(): Promise<Capabilities> {

@@ -42,15 +42,11 @@ silero = "0.6"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 
-# Synthetic input. enigo picks its backend at runtime, so one crate covers
-# XTest, SendInput and CGEvent; `libei_tokio` adds the GNOME/Wayland path via
-# the RemoteDesktop portal (ashpd) and libei (reis), which the wlroots-only
-# `wayland` protocols cannot serve.
+# Linux injects through /dev/uinput, below the compositor: it reaches every
+# window whatever the toolkit or display server, and never raises a portal
+# prompt. enigo is deliberately absent here — its libei backend pulled in the
+# XDG RemoteDesktop portal (ashpd + reis), which is exactly what we removed.
 [target.'cfg(target_os = "linux")'.dependencies]
-enigo = { version = "0.6", features = ["libei_tokio", "wayland"] }
-x11rb = "0.13"
-# Injects below the compositor via /dev/uinput, so it reaches every window
-# regardless of toolkit or display server, and never raises a portal prompt.
 evdev = "0.13"
 # Same version wry already links, so this shares one webkit2gtk rather than
 # pulling a second copy. Needed to grant the webview microphone access.

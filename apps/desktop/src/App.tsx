@@ -29,10 +29,14 @@ import { useSettings } from "./hooks/useSettings";
 import {
   audioDevices,
   globalShortcutStatus,
+  grantInputAccess,
+  inputAccessScript,
+  inputAccessStatus,
   installGlobalShortcut,
   insertionCapabilities,
   removeGlobalShortcut,
   type Capabilities,
+  type InputAccessStatus,
 } from "./services/insertion";
 import {
   downloadModel,
@@ -402,6 +406,7 @@ function SettingsPanel({
   onClose: () => void;
 }) {
   const [devices, setDevices] = useState<string[]>([]);
+  const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [languages, setLanguages] = useState<string[]>([]);
 
   const selected = useMemo(
@@ -432,6 +437,16 @@ function SettingsPanel({
     update({ model });
     void unloadModel().catch(() => undefined);
   };
+
+  useEffect(() => {
+    let live = true;
+    insertionCapabilities()
+      .then((c) => live && setCapabilities(c))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // Devices come from the native audio backend, not the webview: enumerating
   // through `navigator.mediaDevices` would need microphone permission just to
@@ -556,18 +571,20 @@ function SettingsPanel({
             />
           </Control>
 
-          <Control icon={<Keyboard />} label="Insert method">
-            <Select
-              label="Insert method"
-              value={settings.insertMethod}
-              onChange={(value) =>
-                update({ insertMethod: value as AppSettings["insertMethod"] })
-              }
-            >
-              <option value="type">Type (keeps clipboard)</option>
-              <option value="paste">Paste (faster, uses clipboard)</option>
-            </Select>
-          </Control>
+          {capabilities?.honoursInsertMethod !== false && (
+            <Control icon={<Keyboard />} label="Insert method">
+              <Select
+                label="Insert method"
+                value={settings.insertMethod}
+                onChange={(value) =>
+                  update({ insertMethod: value as AppSettings["insertMethod"] })
+                }
+              >
+                <option value="type">Type (keeps clipboard)</option>
+                <option value="paste">Paste (faster, uses clipboard)</option>
+              </Select>
+            </Control>
+          )}
         </div>
 
         <DictationSettings />
@@ -636,6 +653,8 @@ function DictationSettings() {
         Dictation
       </p>
 
+      <InputAccessPanel />
+
       <div className="flex min-h-16 items-center gap-4 rounded-2xl border border-white/[0.08] px-4">
         <span className="text-white/35">
           <Keyboard className="size-4" strokeWidth={1.5} />
@@ -671,6 +690,100 @@ function DictationSettings() {
           {caps.experimental && " This backend is untested on real hardware."}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * The one-time grant that lets the app type into other windows.
+ *
+ * Typing goes through /dev/uinput, which is root-owned until a udev rule says
+ * otherwise. Handy leaves this to the user and silently types nothing when it
+ * has not been done; this states exactly what is missing and offers to fix it
+ * behind a single authentication prompt.
+ */
+function InputAccessPanel() {
+  const [status, setStatus] = useState<InputAccessStatus | null>(null);
+  const [script, setScript] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    setStatus(await inputAccessStatus().catch(() => null));
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  // Not Linux, or the status could not be read: nothing to offer.
+  if (!status) return null;
+
+  const grant = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      setStatus(await grantInputAccess());
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleScript = async () => {
+    if (script) return setScript(null);
+    setScript(await inputAccessScript().catch(() => null));
+  };
+
+  return (
+    <div className="space-y-2 rounded-2xl border border-white/[0.08] p-4">
+      <div className="flex items-start gap-3">
+        <span
+          className={status.ready ? "text-emerald-400/80" : "text-amber-400/80"}
+        >
+          {status.ready ? (
+            <Check className="size-4" />
+          ) : (
+            <Shield className="size-4" />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-white/70">Typing into other apps</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-white/40">
+            {status.detail}
+          </p>
+        </div>
+      </div>
+
+      {!status.ready && (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void grant()}
+            className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-white/70 transition hover:border-white/40 hover:text-white disabled:opacity-40"
+          >
+            {busy ? "Waiting for authorisation…" : "Grant input access"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void toggleScript()}
+            className="text-[11px] text-white/35 underline-offset-2 hover:text-white/70 hover:underline"
+          >
+            {script ? "Hide" : "What will this run?"}
+          </button>
+        </div>
+      )}
+
+      {script && (
+        <pre className="mt-2 max-h-48 overflow-auto rounded-lg bg-white/[0.03] p-3 text-[10px] leading-relaxed whitespace-pre-wrap text-white/50">
+          {script}
+        </pre>
+      )}
+
+      {problem && <p className="text-[11px] text-red-400/90">{problem}</p>}
     </div>
   );
 }

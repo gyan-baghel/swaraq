@@ -91,6 +91,36 @@ apps/desktop/
     examples/smoke.rs  headless backend check
 ```
 
+## Typing into other applications (Linux)
+
+Dictation types transcripts into whatever window has focus. On Linux that goes through
+`/dev/uinput`, which injects below the compositor — so it reaches every window on both
+Wayland and X11, including Chromium-based browsers and terminals, and it never raises a
+permission dialog.
+
+The device is root-owned until granted, so the app asks **once**. Settings → Dictation shows
+what is missing and offers **Grant input access**, which runs a small script behind a single
+authentication prompt (the script is shown in full before you approve it). It adds a udev
+rule tagging the device `uaccess`, so systemd-logind attaches an ACL to your session — there
+is **no group to join and no need to log out**.
+
+To undo it:
+
+```bash
+sudo rm /etc/udev/rules.d/70-whisper-uinput.rules /etc/modules-load.d/whisper-uinput.conf
+```
+
+Two limits, and in both cases the transcript is copied to the clipboard with a "press
+Ctrl+V" notice rather than typed incorrectly:
+
+- **US QWERTY only.** uinput carries scancodes, which the compositor maps through your
+  keyboard layout. Other layouts are detected and refused rather than guessed at.
+- **Latin scripts only.** Non-Latin text cannot be expressed as keycodes at all, so
+  transcripts from the multilingual model in Hindi, Japanese or Chinese use the clipboard.
+
+Windows and macOS synthesize input instead (`SendInput` and `CGEvent` via enigo) and need no
+setup beyond the usual system privacy permission.
+
 ## How audio is captured
 
 The recorder opens an `AudioContext` at 16 kHz and reads raw frames from an `AudioWorklet`,

@@ -89,23 +89,6 @@ pub fn run() {
                 let _ = hud.set_focusable(false);
             }
 
-            // Open the synthetic-input connection now, at launch.
-            //
-            // On Wayland this performs the RemoteDesktop portal handshake,
-            // which raises a permission dialog and takes seconds. Doing it
-            // lazily meant the dialog appeared mid-dictation and stole focus
-            // from the window the user was dictating into, so the text only
-            // landed once they dismissed it. At startup the prompt is
-            // expected, and by the time anyone speaks the connection is live.
-            //
-            // Off-thread: a portal that is slow to answer must not delay the
-            // window appearing. Failure is not fatal — the transcript is still
-            // useful — so it is reported later, at insertion time.
-            std::thread::spawn(|| {
-                if let Err(e) = insertion::paste::warm_up() {
-                    eprintln!("whisper: input connection unavailable at startup: {e}");
-                }
-            });
             // A launch that only carries the toggle flag has already been
             // handled by single-instance in the running process; when we *are*
             // the first instance there is nothing to toggle yet.
@@ -131,6 +114,9 @@ pub fn run() {
             dictation::install_global_shortcut,
             dictation::remove_global_shortcut,
             dictation::global_shortcut_status,
+            dictation::input_access_status,
+            dictation::grant_input_access,
+            dictation::input_access_script,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
