@@ -81,6 +81,14 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 allow_microphone(&window)?;
             }
+            // The HUD appears while the user is typing into someone else's
+            // window. If it can take focus, showing it steals focus from that
+            // window and the synthetic paste lands in the HUD instead of where
+            // the cursor was. `focus: false` only covers creation, so the
+            // window must be made permanently unfocusable.
+            if let Some(hud) = app.get_webview_window("hud") {
+                let _ = hud.set_focusable(false);
+            }
             // A launch that only carries the toggle flag has already been
             // handled by single-instance in the running process; when we *are*
             // the first instance there is nothing to toggle yet.
