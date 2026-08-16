@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { concatSamples, TARGET_SAMPLE_RATE } from "./services/audioRecorder";
+import {
+  CHUNK_SAMPLES,
+  CHUNK_SECONDS,
+  concatSamples,
+  TARGET_SAMPLE_RATE,
+} from "./services/audioRecorder";
 import { PCM_PROCESSOR_NAME, PCM_WORKLET_SOURCE } from "./services/pcmWorklet";
 import { sanitizeSettings } from "./hooks/useSettings";
 import { formatBytes } from "./services/transcription";
@@ -81,5 +86,34 @@ describe("settings migration", () => {
   it("tolerates a missing or malformed store", () => {
     expect(sanitizeSettings(null)).toEqual({});
     expect(sanitizeSettings("nonsense")).toEqual({});
+  });
+});
+
+describe("streaming chunk size", () => {
+  it("batches render quanta into a useful decode window", () => {
+    // 128-frame quanta are ~8 ms; invoking across IPC that often would be
+    // dominated by overhead.
+    expect(CHUNK_SAMPLES).toBe(8000);
+    expect(CHUNK_SAMPLES / TARGET_SAMPLE_RATE).toBe(CHUNK_SECONDS);
+  });
+
+  it("is short enough that partials feel live", () => {
+    expect(CHUNK_SECONDS).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("dictation settings", () => {
+  it("defaults to pasting, the fast path", () => {
+    expect(DEFAULT_SETTINGS.insertMethod).toBe("paste");
+  });
+
+  it("survives migration from a store predating dictation", () => {
+    const clean = sanitizeSettings({
+      model: "nemotron-en-int8",
+      autoCopy: true,
+    });
+    expect(clean).not.toHaveProperty("insertMethod");
+    // The caller merges over DEFAULT_SETTINGS, so the default fills the gap.
+    expect({ ...DEFAULT_SETTINGS, ...clean }.insertMethod).toBe("paste");
   });
 });

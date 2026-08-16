@@ -22,7 +22,7 @@ const SAMPLE_RATE: u32 = 16_000;
 /// different Rust types, so the catalog records which one to construct.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum Arch {
+pub(crate) enum Arch {
     Nemotron,
     Tdt,
     Unified,
@@ -31,15 +31,15 @@ enum Arch {
 /// One downloadable model. `files` is a list of `(path within the HF repo,
 /// filename on disk)` — the rename matters because parakeet-rs expects fixed
 /// names but some repos publish quantized weights under `*.int8.onnx`.
-struct ModelSpec {
-    id: &'static str,
-    label: &'static str,
+pub(crate) struct ModelSpec {
+    pub(crate) id: &'static str,
+    pub(crate) label: &'static str,
     detail: &'static str,
-    arch: Arch,
+    pub(crate) arch: Arch,
     repo: &'static str,
     files: &'static [(&'static str, &'static str)],
     bytes: u64,
-    multilingual: bool,
+    pub(crate) multilingual: bool,
 }
 
 /// The default is the int8 Nemotron: at ~892 MB it is the smallest build that
@@ -162,7 +162,7 @@ const CATALOG: &[ModelSpec] = &[
     },
 ];
 
-fn spec(id: &str) -> Result<&'static ModelSpec, String> {
+pub(crate) fn spec(id: &str) -> Result<&'static ModelSpec, String> {
     CATALOG
         .iter()
         .find(|m| m.id == id)
@@ -223,13 +223,13 @@ fn models_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn model_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+pub(crate) fn model_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     Ok(models_dir(app)?.join(id))
 }
 
 /// A model counts as installed only when every file it needs is present, so a
 /// half-finished download never looks usable.
-fn is_installed(app: &AppHandle, m: &ModelSpec) -> bool {
+pub(crate) fn is_installed(app: &AppHandle, m: &ModelSpec) -> bool {
     match model_dir(app, m.id) {
         Ok(dir) => m.files.iter().all(|(_, local)| dir.join(local).is_file()),
         Err(_) => false,
@@ -246,6 +246,10 @@ pub struct ModelInfo {
     multilingual: bool,
     installed: bool,
     is_default: bool,
+    /// Whether this model can drive live dictation. Only the Nemotron
+    /// checkpoints are cache-aware streaming models; TDT and Unified decode a
+    /// finished utterance in one pass and cannot emit partials.
+    streaming: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -270,6 +274,7 @@ pub fn list_models(app: AppHandle) -> Vec<ModelInfo> {
             multilingual: m.multilingual,
             installed: is_installed(&app, m),
             is_default: m.id == DEFAULT_MODEL,
+            streaming: m.arch == Arch::Nemotron,
         })
         .collect()
 }

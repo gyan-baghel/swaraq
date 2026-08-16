@@ -15,6 +15,8 @@ export interface AppSettings {
   microphoneId: string;
   autoCopy: boolean;
   confirmDiscard: boolean;
+  /** How dictated text reaches the focused app: paste the clipboard, or type it. */
+  insertMethod: "paste" | "type";
 }
 
 export interface AudioResult {
@@ -32,6 +34,12 @@ export interface ModelInfo {
   multilingual: boolean;
   installed: boolean;
   isDefault: boolean;
+  /**
+   * Whether the model can drive live dictation. Only the Nemotron checkpoints
+   * are cache-aware streaming models; TDT and Unified decode a finished
+   * utterance in one pass and cannot emit partials.
+   */
+  streaming: boolean;
 }
 
 export type DownloadProgress =
@@ -46,4 +54,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   microphoneId: "default",
   autoCopy: false,
   confirmDiscard: true,
+  insertMethod: "paste",
 };

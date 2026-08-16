@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Keyboard,
   Download,
   Languages,
   Loader2,
@@ -24,8 +25,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useDictation } from "./hooks/useDictation";
 import { useSettings } from "./hooks/useSettings";
 import { AudioRecorder } from "./services/audioRecorder";
+import {
+  globalShortcutStatus,
+  installGlobalShortcut,
+  insertionCapabilities,
+  removeGlobalShortcut,
+  type Capabilities,
+} from "./services/insertion";
 import {
   downloadModel,
   formatBytes,
@@ -46,6 +55,7 @@ function App() {
   const [level, setLevel] = useState(0);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const { settings, update, reset, ready } = useSettings();
+  const dictation = useDictation(recorder, settings);
 
   const busy = status === "requesting-permission" || status === "processing";
   const model = models.find((m) => m.id === settings.model);
@@ -78,7 +88,7 @@ function App() {
     setStatus("requesting-permission");
     try {
       await recorder.current.requestPermission(settings.microphoneId);
-      await recorder.current.start(setLevel);
+      await recorder.current.start({ onLevel: setLevel });
       setStatus("recording");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -230,6 +240,15 @@ function App() {
         {model && !model.installed && (
           <ModelPrompt model={model} onDownloaded={refreshModels} />
         )}
+
+        {model?.installed && (
+          <DictationBar
+            active={dictation.active}
+            error={dictation.error}
+            streaming={model.streaming}
+            onToggle={() => void dictation.toggle()}
+          />
+        )}
       </div>
 
       {transcript && (
@@ -288,6 +307,58 @@ function App() {
         />
       )}
     </main>
+  );
+}
+
+/**
+ * Entry point for dictation from the main window.
+ *
+ * Dictation is normally started by the global hotkey while another app has
+ * focus — this is here so the feature is discoverable, and so it can be tried
+ * before a shortcut is installed.
+ */
+function DictationBar({
+  active,
+  error,
+  streaming,
+  onToggle,
+}: {
+  active: boolean;
+  error: string | null;
+  streaming: boolean;
+  onToggle: () => void;
+}) {
+  if (!streaming) {
+    return (
+      <p className="max-w-sm text-center text-[11px] leading-relaxed text-white/30">
+        This model transcribes a finished recording in one pass. Choose a
+        Nemotron model to dictate into other apps.
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={active}
+        className={[
+          "flex items-center gap-2 rounded-full border px-4 py-2 text-xs transition",
+          active
+            ? "border-red-400/60 text-red-300"
+            : "border-white/15 text-white/60 hover:border-white/40 hover:text-white",
+        ].join(" ")}
+      >
+        <Keyboard className="size-3.5" />
+        {active ? "Stop dictating" : "Dictate into another app"}
+      </button>
+      {error && (
+        <span className="max-w-sm text-center text-xs text-red-400/90">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -518,7 +589,22 @@ function SettingsPanel({
               label="Confirm discard"
             />
           </Control>
+
+          <Control icon={<Keyboard />} label="Insert method">
+            <Select
+              label="Insert method"
+              value={settings.insertMethod}
+              onChange={(value) =>
+                update({ insertMethod: value as AppSettings["insertMethod"] })
+              }
+            >
+              <option value="paste">Paste (fast)</option>
+              <option value="type">Type (keeps clipboard)</option>
+            </Select>
+          </Control>
         </div>
+
+        <DictationSettings />
 
         <button
           type="button"
@@ -529,6 +615,96 @@ function SettingsPanel({
           <RotateCcw className="size-4" />
         </button>
       </section>
+    </div>
+  );
+}
+
+const DEFAULT_ACCELERATOR = "<Control><Shift>space";
+
+/**
+ * Global hotkey management and a plain statement of what text insertion can
+ * actually do on this machine.
+ *
+ * The capability read matters: on GNOME Wayland the smart-editing tier is
+ * genuinely unavailable, and saying so beats letting the user discover it
+ * through a silent failure.
+ */
+function DictationSettings() {
+  const [caps, setCaps] = useState<Capabilities | null>(null);
+  const [shortcut, setShortcut] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    setCaps(await insertionCapabilities().catch(() => null));
+    setShortcut(await globalShortcutStatus().catch(() => null));
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const toggleShortcut = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      if (shortcut) {
+        await removeGlobalShortcut();
+      } else {
+        await installGlobalShortcut(DEFAULT_ACCELERATOR);
+        setNote(
+          "Installed as a GNOME custom shortcut. Ctrl+Shift+Space now works anywhere.",
+        );
+      }
+      await refresh();
+    } catch (cause) {
+      setNote(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-8 space-y-3 border-t border-white/[0.08] pt-6">
+      <p className="text-[10px] tracking-widest text-white/25 uppercase">
+        Dictation
+      </p>
+
+      <div className="flex min-h-16 items-center gap-4 rounded-2xl border border-white/[0.08] px-4">
+        <span className="text-white/35">
+          <Keyboard className="size-4" strokeWidth={1.5} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-white/70">Global shortcut</p>
+          <p className="text-[11px] text-white/30">
+            {shortcut ? shortcut : "Not installed"}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void toggleShortcut()}
+          className="shrink-0 rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-white/60 transition hover:border-white/30 hover:text-white disabled:opacity-40"
+        >
+          {shortcut ? "Remove" : "Install"}
+        </button>
+      </div>
+
+      {note && (
+        <p className="px-4 text-[11px] leading-relaxed text-white/40">{note}</p>
+      )}
+
+      {caps && (
+        <p className="px-4 text-[11px] leading-relaxed text-white/30">
+          {caps.insert
+            ? `Typing into other apps via ${caps.backend}.`
+            : "Cannot type into other apps here — text is copied instead."}
+          {caps.insert &&
+            !caps.smartEditing &&
+            " Reading the selection is not available on this desktop."}
+          {caps.experimental && " This backend is untested on real hardware."}
+        </p>
+      )}
     </div>
   );
 }

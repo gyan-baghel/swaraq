@@ -12,12 +12,27 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Whisper",
         "width": 1040,
         "height": 720,
         "minWidth": 820,
         "minHeight": 600,
         "center": true
+      },
+      {
+        "label": "hud",
+        "title": "Dictation",
+        "width": 460,
+        "height": 132,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "shadow": false,
+        "visible": false
       }
     ],
     "security": {

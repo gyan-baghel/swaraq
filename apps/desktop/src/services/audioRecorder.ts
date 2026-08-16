@@ -5,6 +5,14 @@ import { PCM_PROCESSOR_NAME, PCM_WORKLET_SOURCE } from "./pcmWorklet";
  *  resampling, so no codec or resampler is needed anywhere downstream. */
 export const TARGET_SAMPLE_RATE = 16_000;
 
+/**
+ * How much audio to accumulate before handing a chunk to the streaming
+ * decoder. Short enough that partial text feels live, long enough that the IPC
+ * round trip and encoder pass are not dominated by overhead.
+ */
+export const CHUNK_SECONDS = 0.5;
+export const CHUNK_SAMPLES = TARGET_SAMPLE_RATE * CHUNK_SECONDS;
+
 /** Join render quanta into the single contiguous buffer the backend wants. */
 export function concatSamples(chunks: Float32Array[]): Float32Array {
   const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
@@ -31,6 +39,9 @@ export class AudioRecorder {
   private source: MediaStreamAudioSourceNode | null = null;
   private node: AudioWorkletNode | null = null;
   private chunks: Float32Array[] = [];
+  /** Frames accrued toward the next streaming chunk, separate from `chunks`. */
+  private pending: Float32Array[] = [];
+  private pendingLength = 0;
   private paused = false;
 
   async requestPermission(deviceId = "default"): Promise<void> {
@@ -48,10 +59,26 @@ export class AudioRecorder {
     return devices.filter((device) => device.kind === "audioinput");
   }
 
-  /** Begin buffering. `onLevel` receives a 0..1 RMS envelope for metering. */
-  async start(onLevel?: (rms: number) => void): Promise<void> {
+  /**
+   * Begin buffering.
+   *
+   * `onLevel` receives a 0..1 RMS envelope for metering. `onChunk` is for live
+   * dictation: it fires once roughly every {@link CHUNK_SECONDS} of audio with
+   * that slice, so the backend can decode while the user is still speaking. The
+   * full utterance is still accumulated either way, so `stop()` returns
+   * everything regardless of which mode the caller used.
+   */
+  async start({
+    onLevel,
+    onChunk,
+  }: {
+    onLevel?: (rms: number) => void;
+    onChunk?: (chunk: Float32Array) => void;
+  } = {}): Promise<void> {
     if (!this.stream) throw new Error("Microphone permission is required.");
     this.chunks = [];
+    this.pending = [];
+    this.pendingLength = 0;
     this.paused = false;
 
     const context = new AudioContext({ sampleRate: TARGET_SAMPLE_RATE });
@@ -77,6 +104,17 @@ export class AudioRecorder {
     ) => {
       this.chunks.push(event.data.samples);
       onLevel?.(event.data.rms);
+
+      if (!onChunk) return;
+      // Render quanta are 128 frames — 8 ms. Far too small to invoke across the
+      // IPC boundary individually, so batch them up to a useful decode window.
+      this.pending.push(event.data.samples);
+      this.pendingLength += event.data.samples.length;
+      if (this.pendingLength >= CHUNK_SAMPLES) {
+        onChunk(concatSamples(this.pending));
+        this.pending = [];
+        this.pendingLength = 0;
+      }
     };
 
     this.source = context.createMediaStreamSource(this.stream);
@@ -103,6 +141,20 @@ export class AudioRecorder {
     return this.paused;
   }
 
+  /**
+   * Audio captured since the last streaming chunk was emitted.
+   *
+   * Call before `stop()` when dictating: the tail of an utterance is almost
+   * never an exact multiple of the chunk size, and those last few hundred
+   * milliseconds are usually the end of a word.
+   */
+  takePending(): Float32Array {
+    const tail = concatSamples(this.pending);
+    this.pending = [];
+    this.pendingLength = 0;
+    return tail;
+  }
+
   /** Stop capture and hand back everything buffered so far. */
   stop(): AudioResult {
     const samples = concatSamples(this.chunks);
@@ -122,6 +174,8 @@ export class AudioRecorder {
 
   private teardown(): void {
     this.paused = false;
+    this.pending = [];
+    this.pendingLength = 0;
     if (this.node) {
       this.node.port.onmessage = null;
       this.node.disconnect();
