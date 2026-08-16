@@ -130,6 +130,48 @@ udevadm trigger --name-match=uinput
     )
 }
 
+/// Where to stage a script that root is about to execute.
+///
+/// **Not `/tmp`.** It is world-writable (`drwxrwxrwt`), so on a multi-user
+/// machine another user can pre-create the directory we are about to write
+/// into and control what root then runs — a local privilege escalation.
+/// `$XDG_RUNTIME_DIR` is `drwx------` and owned by this user, so nobody else
+/// can reach it. Falling back to `/tmp` would reintroduce the hole, so if the
+/// runtime directory is missing we refuse instead.
+fn staging_dir() -> Result<std::path::PathBuf, String> {
+    let base = std::env::var_os("XDG_RUNTIME_DIR").ok_or_else(|| {
+        "XDG_RUNTIME_DIR is not set, so there is no private directory to stage \
+         the setup script in. Refusing to use /tmp, which other users can write to."
+            .to_string()
+    })?;
+    let dir = std::path::PathBuf::from(base).join("whisper-uinput-setup");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot stage the setup script: {e}"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Belt and braces: the parent is already private.
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("cannot secure the staging directory: {e}"))?;
+    }
+    Ok(dir)
+}
+
+fn stage_script() -> Result<std::path::PathBuf, String> {
+    let script = staging_dir()?.join("setup.sh");
+    std::fs::write(&script, setup_script())
+        .map_err(|e| format!("cannot write the setup script: {e}"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Executable by the owner only; root runs it via pkexec.
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("cannot make the setup script executable: {e}"))?;
+    }
+    Ok(script)
+}
+
 /// Ask for the grant, via one graphical authentication prompt.
 ///
 /// Returns the status afterwards so the caller can confirm it actually worked
@@ -139,18 +181,7 @@ pub fn grant_access() -> Result<UinputStatus, String> {
         return Ok(status());
     }
 
-    let dir = std::env::temp_dir().join("whisper-uinput-setup");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot stage the setup script: {e}"))?;
-    let script = dir.join("setup.sh");
-    std::fs::write(&script, setup_script())
-        .map_err(|e| format!("cannot write the setup script: {e}"))?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
-            .map_err(|e| format!("cannot make the setup script executable: {e}"))?;
-    }
+    let script = stage_script()?;
 
     let output = std::process::Command::new("pkexec")
         .arg(&script)
@@ -299,6 +330,38 @@ mod tests {
         assert!(script.contains("modprobe uinput"));
         assert!(script.contains(MODULES_LOAD));
         assert!(script.contains("udevadm control --reload-rules"));
+    }
+
+    #[test]
+    fn the_script_is_never_staged_in_a_world_writable_directory() {
+        // /tmp is drwxrwxrwt: another local user could pre-create our directory
+        // and control what root executes. Only $XDG_RUNTIME_DIR will do.
+        let dir = staging_dir().expect("XDG_RUNTIME_DIR should be set in a session");
+        assert!(
+            !dir.starts_with("/tmp"),
+            "staged a root-executed script under /tmp: {}",
+            dir.display()
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "staging directory is reachable by other users");
+        }
+    }
+
+    #[test]
+    fn staging_refuses_rather_than_falling_back_to_tmp() {
+        // Removing the variable must produce an error, not a silent /tmp path.
+        let saved = std::env::var_os("XDG_RUNTIME_DIR");
+        // SAFETY: single-threaded test process; restored immediately below.
+        unsafe { std::env::remove_var("XDG_RUNTIME_DIR") };
+        let result = staging_dir();
+        if let Some(v) = saved {
+            unsafe { std::env::set_var("XDG_RUNTIME_DIR", v) };
+        }
+        assert!(result.is_err(), "fell back to an insecure directory");
     }
 
     #[test]
