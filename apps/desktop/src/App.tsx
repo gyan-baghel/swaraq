@@ -1,9 +1,11 @@
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   Check,
   ChevronDown,
   Copy,
-  Gauge,
+  Download,
   Languages,
+  Loader2,
   Mic,
   Radio,
   RotateCcw,
@@ -11,82 +13,223 @@ import {
   Shield,
   Sparkles,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSettings } from "./hooks/useSettings";
 import { AudioRecorder } from "./services/audioRecorder";
-import type { AppSettings, RecordingStatus } from "./types";
+import {
+  downloadModel,
+  formatBytes,
+  listModels,
+  modelLanguages,
+  transcribe,
+} from "./services/transcription";
+import type { AppSettings, ModelInfo, RecordingStatus } from "./types";
 
 function App() {
   const recorder = useRef(new AudioRecorder());
   const [status, setStatus] = useState<RecordingStatus>("idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [models, setModels] = useState<ModelInfo[]>([]);
   const { settings, update, reset, ready } = useSettings();
-  const active = status === "recording" || status === "requesting-permission";
+
+  const busy = status === "requesting-permission" || status === "processing";
+  const model = models.find((m) => m.id === settings.model);
+
+  const refreshModels = useCallback(async () => {
+    try {
+      setModels(await listModels());
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshModels();
+  }, [refreshModels]);
+
+  // A store written by an older build can name a model that no longer exists
+  // (the Whisper sizes this app used to ship). Fall back rather than leaving
+  // the user pointed at a model the backend will reject.
+  useEffect(() => {
+    if (!ready || models.length === 0) return;
+    if (models.some((m) => m.id === settings.model)) return;
+    const fallback = models.find((m) => m.isDefault) ?? models[0];
+    update({ model: fallback.id });
+  }, [models, ready, settings.model, update]);
 
   const start = useCallback(async () => {
-    setFailed(false);
+    setError(null);
+    setCopied(false);
     setStatus("requesting-permission");
     try {
       await recorder.current.requestPermission(settings.microphoneId);
-      recorder.current.start((result) => {
-        URL.revokeObjectURL(result.url);
-        setStatus("idle");
-      });
+      await recorder.current.start(setLevel);
       setStatus("recording");
-    } catch {
-      setFailed(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("error");
     }
   }, [settings.microphoneId]);
 
-  const stop = useCallback(() => {
-    recorder.current.stop();
+  const stop = useCallback(async () => {
+    const result = recorder.current.stop();
+    setLevel(0);
+    if (result.samples.length === 0) {
+      setError("Nothing was recorded.");
+      setStatus("error");
+      return;
+    }
+
     setStatus("processing");
-  }, []);
+    try {
+      const text = (await transcribe(result.samples, {
+        model: settings.model,
+        language: settings.language,
+      })).trim();
+      setTranscript(text);
+      setStatus("complete");
+      if (text && settings.autoCopy) {
+        await writeText(text);
+        setCopied(true);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setStatus("error");
+    }
+  }, [settings.autoCopy, settings.language, settings.model]);
+
+  const toggle = useCallback(() => {
+    if (status === "recording") void stop();
+    else if (!busy) void start();
+  }, [busy, start, status, stop]);
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.code !== "Space") return;
       event.preventDefault();
-      if (status === "recording") stop();
-      else if (!active) void start();
+      toggle();
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [active, start, status, stop]);
+  }, [toggle]);
 
-  useEffect(() => () => recorder.current.dispose(), []);
+  useEffect(() => {
+    const current = recorder.current;
+    return () => current.dispose();
+  }, []);
+
+  const copy = async () => {
+    await writeText(transcript);
+    setCopied(true);
+  };
+
+  const clear = () => {
+    if (transcript && settings.confirmDiscard && !confirm("Discard this transcript?")) return;
+    setTranscript("");
+    setCopied(false);
+    setStatus("idle");
+  };
+
+  const recording = status === "recording";
 
   return (
-    <main className="relative grid min-h-screen place-items-center overflow-hidden bg-black text-white">
-      <button
-        type="button"
-        aria-label={status === "recording" ? "Stop recording" : "Start recording"}
-        aria-pressed={status === "recording"}
-        disabled={status === "requesting-permission" || status === "processing"}
-        onClick={status === "recording" ? stop : () => void start()}
-        className={[
-          "group relative grid size-48 place-items-center rounded-full border transition-all duration-500",
-          "focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-white",
-          "disabled:cursor-wait disabled:opacity-50",
-          status === "recording"
-            ? "border-white bg-white text-black shadow-[0_0_90px_rgba(255,255,255,0.28)]"
-            : "border-white/15 bg-black text-white hover:scale-[1.03] hover:border-white/40 hover:bg-white hover:text-black",
-          failed ? "border-red-500/70" : "",
-        ].join(" ")}
-      >
-        {status === "recording" ? (
-          <Square className="size-16" fill="currentColor" strokeWidth={1.4} />
-        ) : (
-          <Mic className="size-20" strokeWidth={1.15} />
+    <main className="relative grid min-h-screen grid-rows-[1fr_auto] overflow-hidden bg-black text-white">
+      <div className="flex flex-col items-center justify-center gap-10 px-8 py-12">
+        <div className="relative grid place-items-center">
+          {recording && (
+            <span
+              aria-hidden
+              className="absolute rounded-full bg-white/10 transition-transform duration-75"
+              style={{
+                width: 192,
+                height: 192,
+                transform: `scale(${1 + Math.min(level * 3, 0.65)})`,
+              }}
+            />
+          )}
+          <button
+            type="button"
+            aria-label={recording ? "Stop recording" : "Start recording"}
+            aria-pressed={recording}
+            disabled={busy}
+            onClick={toggle}
+            className={[
+              "group relative grid size-48 place-items-center rounded-full border transition-all duration-500",
+              "focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-white",
+              "disabled:cursor-wait",
+              recording
+                ? "border-white bg-white text-black shadow-[0_0_90px_rgba(255,255,255,0.28)]"
+                : "border-white/15 bg-black text-white hover:scale-[1.03] hover:border-white/40 hover:bg-white hover:text-black",
+              status === "error" ? "border-red-500/70" : "",
+            ].join(" ")}
+          >
+            {status === "processing" ? (
+              <Loader2 className="size-16 animate-spin" strokeWidth={1.2} />
+            ) : recording ? (
+              <Square className="size-16" fill="currentColor" strokeWidth={1.4} />
+            ) : (
+              <Mic className="size-20" strokeWidth={1.15} />
+            )}
+          </button>
+        </div>
+
+        <p aria-live="polite" className="h-5 text-xs tracking-wide text-white/40">
+          {status === "requesting-permission" && "Waiting for the microphone…"}
+          {recording && "Listening — press again to transcribe"}
+          {status === "processing" && "Transcribing on-device…"}
+          {status === "complete" && !transcript && "No speech detected"}
+          {status === "complete" && transcript && (copied ? "Copied to clipboard" : "Done")}
+          {status === "idle" && !transcript && "Ctrl/Cmd + Shift + Space"}
+        </p>
+
+        {error && (
+          <p role="alert" className="max-w-md text-center text-xs leading-relaxed text-red-400/90">
+            {error}
+          </p>
         )}
-        {status === "recording" && (
-          <span className="absolute inset-[-18px] -z-10 animate-ping rounded-full border border-white/15" />
+
+        {model && !model.installed && (
+          <ModelPrompt model={model} onDownloaded={refreshModels} />
         )}
-      </button>
+      </div>
+
+      {transcript && (
+        <section
+          aria-label="Transcript"
+          className="mx-auto mb-24 w-full max-w-2xl px-8"
+        >
+          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+            <p className="max-h-52 overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap text-white/85">
+              {transcript}
+            </p>
+            <div className="mt-4 flex items-center gap-2 border-t border-white/[0.08] pt-3">
+              <button
+                type="button"
+                onClick={() => void copy()}
+                className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/60 transition hover:border-white/30 hover:text-white"
+              >
+                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                {copied ? "Copied" : "Copy"}
+              </button>
+              <button
+                type="button"
+                onClick={clear}
+                aria-label="Clear transcript"
+                className="ml-auto grid size-8 place-items-center rounded-full border border-white/10 text-white/40 transition hover:border-white/30 hover:text-white"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       <button
         type="button"
@@ -103,10 +246,68 @@ function App() {
           update={update}
           reset={reset}
           ready={ready}
+          models={models}
+          onModelsChanged={refreshModels}
           onClose={() => setSettingsOpen(false)}
         />
       )}
     </main>
+  );
+}
+
+/** Inline call to action when the selected model has not been fetched yet. */
+function ModelPrompt({ model, onDownloaded }: { model: ModelInfo; onDownloaded: () => void }) {
+  const [progress, setProgress] = useState<number | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const run = async () => {
+    setFailed(null);
+    setProgress(0);
+    try {
+      await downloadModel(model.id, (update) => {
+        if (update.event === "progress" && update.total > 0) {
+          setProgress(update.received / update.total);
+        } else if (update.event === "failed") {
+          setFailed(update.message);
+        }
+      });
+      onDownloaded();
+    } catch (cause) {
+      setFailed(String(cause));
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  if (progress !== null) {
+    return (
+      <div className="w-full max-w-sm">
+        <div className="mb-2 flex justify-between text-xs text-white/45">
+          <span>Downloading {model.label}</span>
+          <span>{Math.round(progress * 100)}%</span>
+        </div>
+        <div className="h-1 overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full bg-white transition-[width] duration-300"
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <button
+        type="button"
+        onClick={() => void run()}
+        className="flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs text-white/70 transition hover:border-white/40 hover:text-white"
+      >
+        <Download className="size-3.5" />
+        Download {model.label} · {formatBytes(model.bytes)}
+      </button>
+      {failed && <span className="text-xs text-red-400/90">{failed}</span>}
+    </div>
   );
 }
 
@@ -115,21 +316,41 @@ function SettingsPanel({
   update,
   reset,
   ready,
+  models,
+  onModelsChanged,
   onClose,
 }: {
   settings: AppSettings;
   update: (patch: Partial<AppSettings>) => void;
   reset: () => void;
   ready: boolean;
+  models: ModelInfo[];
+  onModelsChanged: () => void;
   onClose: () => void;
 }) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [languages, setLanguages] = useState<string[]>([]);
+
+  const selected = useMemo(
+    () => models.find((m) => m.id === settings.model),
+    [models, settings.model],
+  );
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [onClose]);
+
+  useEffect(() => {
+    let active = true;
+    modelLanguages(settings.model)
+      .then((list) => active && setLanguages(list))
+      .catch(() => active && setLanguages([]));
+    return () => {
+      active = false;
+    };
+  }, [settings.model]);
 
   const findMicrophones = async () => {
     try {
@@ -143,7 +364,10 @@ function SettingsPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-20 flex justify-end bg-black/70 backdrop-blur-sm" onMouseDown={onClose}>
+    <div
+      className="fixed inset-0 z-20 flex justify-end bg-black/70 backdrop-blur-sm"
+      onMouseDown={onClose}
+    >
       <section
         aria-label="Settings"
         className="h-full w-full max-w-sm overflow-y-auto border-l border-white/10 bg-black p-6 shadow-[-30px_0_80px_rgba(0,0,0,0.8)]"
@@ -163,30 +387,44 @@ function SettingsPanel({
 
         <div className="space-y-3">
           <Control icon={<Sparkles />} label="Model">
-            <Select
-              label="Model"
-              value={settings.model}
-              onChange={(model) => update({ model: model as AppSettings["model"] })}
-            >
-              <option value="tiny">Tiny</option>
-              <option value="base">Base</option>
-              <option value="small">Small</option>
-              <option value="medium">Medium</option>
-              <option value="large-v3">Large v3</option>
+            <Select label="Model" value={settings.model} onChange={(model) => update({ model })}>
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                  {m.installed ? "" : ` · ${formatBytes(m.bytes)}`}
+                </option>
+              ))}
             </Select>
           </Control>
 
-          <Control icon={<Languages />} label="Language">
-            <Select label="Language" value={settings.language} onChange={(language) => update({ language })}>
-              <option value="auto">Auto</option>
-              <option value="en">English</option>
-              <option value="hi">Hindi</option>
-              <option value="es">Spanish</option>
-              <option value="fr">French</option>
-              <option value="de">German</option>
-              <option value="ja">Japanese</option>
-            </Select>
-          </Control>
+          {selected && (
+            <p className="px-4 text-[11px] leading-relaxed text-white/30">
+              {selected.detail}
+              {selected.installed ? " · installed" : ` · not downloaded`}
+            </p>
+          )}
+
+          {selected && !selected.installed && (
+            <div className="px-4">
+              <ModelPrompt model={selected} onDownloaded={onModelsChanged} />
+            </div>
+          )}
+
+          {languages.length > 0 && (
+            <Control icon={<Languages />} label="Language">
+              <Select
+                label="Language"
+                value={settings.language}
+                onChange={(language) => update({ language })}
+              >
+                {languages.map((code) => (
+                  <option key={code} value={code}>
+                    {code === "auto" ? "Auto-detect" : code}
+                  </option>
+                ))}
+              </Select>
+            </Control>
+          )}
 
           <Control icon={<Radio />} label="Microphone">
             <div className="flex items-center gap-2">
@@ -213,22 +451,12 @@ function SettingsPanel({
             </div>
           </Control>
 
-          <Control icon={<Gauge />} label="Quality">
-            <Select
-              label="Quality"
-              value={settings.recordingQuality}
-              onChange={(recordingQuality) =>
-                update({ recordingQuality: recordingQuality as AppSettings["recordingQuality"] })
-              }
-            >
-              <option value="compact">Compact</option>
-              <option value="standard">Standard</option>
-              <option value="high">High</option>
-            </Select>
-          </Control>
-
           <Control icon={<Copy />} label="Auto copy">
-            <Toggle checked={settings.autoCopy} onChange={(autoCopy) => update({ autoCopy })} label="Auto copy" />
+            <Toggle
+              checked={settings.autoCopy}
+              onChange={(autoCopy) => update({ autoCopy })}
+              label="Auto copy"
+            />
           </Control>
 
           <Control icon={<Shield />} label="Confirm discard">
@@ -256,7 +484,9 @@ function SettingsPanel({
 function Control({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-16 items-center gap-4 rounded-2xl border border-white/[0.08] px-4">
-      <span title={label} className="text-white/35 [&>svg]:size-4 [&>svg]:stroke-[1.5]">{icon}</span>
+      <span title={label} className="text-white/35 [&>svg]:size-4 [&>svg]:stroke-[1.5]">
+        {icon}
+      </span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );

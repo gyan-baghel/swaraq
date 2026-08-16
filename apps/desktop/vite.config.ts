@@ -30,4 +30,9 @@ export default defineConfig(async () => ({
       ignored: ["**/src-tauri/**"],
     },
   },
+
+  test: {
+    // Component and DOM-facing tests need a document; the pure ones don't care.
+    environment: "jsdom",
+  },
 }));

@@ -1,9 +1,14 @@
 # Whisper
 
 A private, local-first voice-to-text desktop app. Press the mic, speak, get a transcript.
-Audio never leaves your machine — transcription runs on-device via [whisper.cpp](https://github.com/ggerganov/whisper.cpp).
+Audio never leaves your machine — transcription runs on-device via NVIDIA
+[Nemotron](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b) and
+[Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) ASR models, executed through
+ONNX Runtime by [parakeet-rs](https://crates.io/crates/parakeet-rs).
 
 Built with Tauri 2, React 19, Vite and Tailwind 4.
+
+> The app is still named "Whisper" from its original scaffold; it no longer uses OpenAI Whisper.
 
 ## Prerequisites
 
@@ -11,14 +16,16 @@ Built with Tauri 2, React 19, Vite and Tailwind 4.
 | --- | --- |
 | Node ≥ 22 | see `engines` in `package.json` |
 | Rust (stable) | install via [rustup](https://rustup.rs) |
-| cmake + a C++ toolchain | needed to build whisper.cpp from source |
 | Tauri system deps | see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS |
 
-On Debian/Ubuntu the native side needs:
+On Debian/Ubuntu:
 
 ```bash
-sudo apt install cmake build-essential libwebkit2gtk-4.1-dev librsvg2-dev
+sudo apt install build-essential libwebkit2gtk-4.1-dev librsvg2-dev
 ```
+
+No cmake, clang or C++ ML toolchain is needed — ONNX Runtime ships as a prebuilt binary that
+`ort` downloads and caches on first build.
 
 ## Getting started
 
@@ -27,10 +34,27 @@ npm install
 npm run tauri dev
 ```
 
-The first build compiles whisper.cpp and takes several minutes. Later builds are incremental.
+Speech models are **not** bundled. On first run the app offers to download the one you have
+selected into your platform's app-data directory
+(`~/.local/share/com.gyanendra.whisper/models` on Linux).
 
-Speech models are **not** bundled — they range from 78 MB to 3.1 GB. The app downloads the
-model you select into your platform's app-data directory on first use.
+## Models
+
+| Model | Download | Notes |
+| --- | --- | --- |
+| **Nemotron EN (int8)** | 892 MB | default — best size/quality balance |
+| Nemotron EN (int4) | 662 MB | smallest download |
+| Nemotron EN (fp32) | 2.5 GB | full precision |
+| Nemotron 3.5 multilingual | 2.6 GB | 40 language locales, selectable or auto-detected |
+| Parakeet Unified EN (int8) | 663 MB | offline + streaming English |
+| Parakeet TDT v3 | 2.5 GB | 25 languages, auto-detect |
+
+Nemotron and Parakeet weights are covered by the
+[NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/),
+not the MIT/Apache terms of this repository. They are fetched at runtime rather than
+redistributed here.
+
+Only one model is held in memory at a time; switching models in settings unloads the previous one.
 
 ## Scripts
 
@@ -45,15 +69,37 @@ Run from the repo root; they fan out across the npm workspaces.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run format` | Prettier write |
 
+Backend tests are `cargo test` inside `apps/desktop/src-tauri`. To exercise a model end to end
+without the GUI:
+
+```bash
+espeak-ng -w /tmp/s.wav "the quick brown fox jumps over the lazy dog"
+ffmpeg -i /tmp/s.wav -ac 1 -ar 16000 -f f32le /tmp/s.f32
+cd apps/desktop/src-tauri
+cargo run --example smoke -- ~/.local/share/com.gyanendra.whisper/models/nemotron-en-int4 /tmp/s.f32
+```
+
 ## Layout
 
 ```
 apps/desktop/
-  src/                 React UI
-    services/          audio capture + transcription IPC
+  src/
+    services/          16 kHz PCM capture + transcription IPC
     hooks/             persisted settings
-  src-tauri/           Rust: whisper bindings, model downloads
+  src-tauri/
+    src/transcribe.rs  model catalog, downloads, inference
+    examples/smoke.rs  headless backend check
 ```
+
+## How audio is captured
+
+The recorder opens an `AudioContext` at 16 kHz and reads raw frames from an `AudioWorklet`,
+rather than using `MediaRecorder`. The models require 16 kHz mono float PCM, and letting the
+browser resample means no codec and no resampler in the pipeline — which also avoids depending
+on WebKitGTK's Opus decoding, which varies with the installed GStreamer plugins.
+
+Samples cross the IPC boundary as a raw request body; a 30 s utterance is ~1.9 MB of floats,
+which JSON would inflate roughly fivefold.
 
 ## Keyboard
 
