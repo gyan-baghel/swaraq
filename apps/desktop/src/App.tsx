@@ -16,7 +16,14 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useSettings } from "./hooks/useSettings";
 import { AudioRecorder } from "./services/audioRecorder";
 import {
@@ -25,6 +32,7 @@ import {
   listModels,
   modelLanguages,
   transcribe,
+  unloadModel,
 } from "./services/transcription";
 import type { AppSettings, ModelInfo, RecordingStatus } from "./types";
 
@@ -89,10 +97,12 @@ function App() {
 
     setStatus("processing");
     try {
-      const text = (await transcribe(result.samples, {
-        model: settings.model,
-        language: settings.language,
-      })).trim();
+      const text = (
+        await transcribe(result.samples, {
+          model: settings.model,
+          language: settings.language,
+        })
+      ).trim();
       setTranscript(text);
       setStatus("complete");
       if (text && settings.autoCopy) {
@@ -112,7 +122,12 @@ function App() {
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.code !== "Space") return;
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        !event.shiftKey ||
+        event.code !== "Space"
+      )
+        return;
       event.preventDefault();
       toggle();
     };
@@ -131,7 +146,12 @@ function App() {
   };
 
   const clear = () => {
-    if (transcript && settings.confirmDiscard && !confirm("Discard this transcript?")) return;
+    if (
+      transcript &&
+      settings.confirmDiscard &&
+      !confirm("Discard this transcript?")
+    )
+      return;
     setTranscript("");
     setCopied(false);
     setStatus("idle");
@@ -173,24 +193,36 @@ function App() {
             {status === "processing" ? (
               <Loader2 className="size-16 animate-spin" strokeWidth={1.2} />
             ) : recording ? (
-              <Square className="size-16" fill="currentColor" strokeWidth={1.4} />
+              <Square
+                className="size-16"
+                fill="currentColor"
+                strokeWidth={1.4}
+              />
             ) : (
               <Mic className="size-20" strokeWidth={1.15} />
             )}
           </button>
         </div>
 
-        <p aria-live="polite" className="h-5 text-xs tracking-wide text-white/40">
+        <p
+          aria-live="polite"
+          className="h-5 text-xs tracking-wide text-white/40"
+        >
           {status === "requesting-permission" && "Waiting for the microphone…"}
           {recording && "Listening — press again to transcribe"}
           {status === "processing" && "Transcribing on-device…"}
           {status === "complete" && !transcript && "No speech detected"}
-          {status === "complete" && transcript && (copied ? "Copied to clipboard" : "Done")}
+          {status === "complete" &&
+            transcript &&
+            (copied ? "Copied to clipboard" : "Done")}
           {status === "idle" && !transcript && "Ctrl/Cmd + Shift + Space"}
         </p>
 
         {error && (
-          <p role="alert" className="max-w-md text-center text-xs leading-relaxed text-red-400/90">
+          <p
+            role="alert"
+            className="max-w-md text-center text-xs leading-relaxed text-red-400/90"
+          >
             {error}
           </p>
         )}
@@ -215,7 +247,11 @@ function App() {
                 onClick={() => void copy()}
                 className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/60 transition hover:border-white/30 hover:text-white"
               >
-                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                {copied ? (
+                  <Check className="size-3.5" />
+                ) : (
+                  <Copy className="size-3.5" />
+                )}
                 {copied ? "Copied" : "Copy"}
               </button>
               <button
@@ -256,7 +292,13 @@ function App() {
 }
 
 /** Inline call to action when the selected model has not been fetched yet. */
-function ModelPrompt({ model, onDownloaded }: { model: ModelInfo; onDownloaded: () => void }) {
+function ModelPrompt({
+  model,
+  onDownloaded,
+}: {
+  model: ModelInfo;
+  onDownloaded: () => void;
+}) {
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -352,6 +394,14 @@ function SettingsPanel({
     };
   }, [settings.model]);
 
+  // Models are ~0.6-2.5 GB resident. The backend would evict the old one on
+  // the next transcription anyway, but doing it at the moment of choosing
+  // returns the memory immediately instead of holding it until the user speaks.
+  const chooseModel = (model: string) => {
+    update({ model });
+    void unloadModel().catch(() => undefined);
+  };
+
   const findMicrophones = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -374,7 +424,9 @@ function SettingsPanel({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="mb-10 flex items-center justify-between">
-          <span className="text-white/35">{ready && <Check className="size-4" />}</span>
+          <span className="text-white/35">
+            {ready && <Check className="size-4" />}
+          </span>
           <button
             type="button"
             aria-label="Close settings"
@@ -387,7 +439,7 @@ function SettingsPanel({
 
         <div className="space-y-3">
           <Control icon={<Sparkles />} label="Model">
-            <Select label="Model" value={settings.model} onChange={(model) => update({ model })}>
+            <Select label="Model" value={settings.model} onChange={chooseModel}>
               {models.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
@@ -481,10 +533,21 @@ function SettingsPanel({
   );
 }
 
-function Control({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+function Control({
+  icon,
+  label,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-h-16 items-center gap-4 rounded-2xl border border-white/[0.08] px-4">
-      <span title={label} className="text-white/35 [&>svg]:size-4 [&>svg]:stroke-[1.5]">
+      <span
+        title={label}
+        className="text-white/35 [&>svg]:size-4 [&>svg]:stroke-[1.5]"
+      >
         {icon}
       </span>
       <div className="min-w-0 flex-1">{children}</div>
@@ -539,7 +602,12 @@ function Toggle({
         checked ? "justify-end bg-white" : "justify-start bg-white/15",
       ].join(" ")}
     >
-      <span className={["size-4 rounded-full", checked ? "bg-black" : "bg-white/60"].join(" ")} />
+      <span
+        className={[
+          "size-4 rounded-full",
+          checked ? "bg-black" : "bg-white/60",
+        ].join(" ")}
+      />
     </button>
   );
 }

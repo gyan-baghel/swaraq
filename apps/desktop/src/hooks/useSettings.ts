@@ -33,10 +33,14 @@ export function useSettings() {
 
   useEffect(() => {
     let active = true;
-    load(STORE_PATH, { defaults: { settings: DEFAULT_SETTINGS }, autoSave: 150 })
+    load(STORE_PATH, {
+      defaults: { settings: DEFAULT_SETTINGS },
+      autoSave: 150,
+    })
       .then((store) => store.get<Partial<AppSettings>>("settings"))
       .then((saved) => {
-        if (active && saved) setSettingsState({ ...DEFAULT_SETTINGS, ...sanitizeSettings(saved) });
+        if (active && saved)
+          setSettingsState({ ...DEFAULT_SETTINGS, ...sanitizeSettings(saved) });
       })
       .catch(() => undefined)
       .finally(() => active && setReady(true));
@@ -48,7 +52,10 @@ export function useSettings() {
   const update = useCallback((patch: Partial<AppSettings>) => {
     setSettingsState((current) => {
       const next = { ...current, ...patch };
-      void load(STORE_PATH, { defaults: { settings: DEFAULT_SETTINGS }, autoSave: 150 })
+      void load(STORE_PATH, {
+        defaults: { settings: DEFAULT_SETTINGS },
+        autoSave: 150,
+      })
         .then((store) => store.set("settings", next))
         .catch(() => undefined);
       return next;

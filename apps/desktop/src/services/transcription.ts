@@ -3,7 +3,9 @@ import type { DownloadProgress, ModelInfo } from "../types";
 
 /** Human-readable download size. Catalog entries are hundreds of MB to ~2.6 GB. */
 export function formatBytes(bytes: number): string {
-  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+  return bytes >= 1e9
+    ? `${(bytes / 1e9).toFixed(1)} GB`
+    : `${Math.round(bytes / 1e6)} MB`;
 }
 
 export function listModels(): Promise<ModelInfo[]> {
@@ -19,7 +21,10 @@ export function unloadModel(): Promise<void> {
   return invoke<void>("unload_model");
 }
 
-export function downloadModel(id: string, onProgress: (p: DownloadProgress) => void): Promise<void> {
+export function downloadModel(
+  id: string,
+  onProgress: (p: DownloadProgress) => void,
+): Promise<void> {
   const channel = new Channel<DownloadProgress>();
   channel.onmessage = onProgress;
   return invoke<void>("download_model", { id, onProgress: channel });
@@ -36,7 +41,11 @@ export function transcribe(
   samples: Float32Array,
   options: { model: string; language: string },
 ): Promise<string> {
-  const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+  const bytes = new Uint8Array(
+    samples.buffer,
+    samples.byteOffset,
+    samples.byteLength,
+  );
   return invoke<string>("transcribe", bytes, {
     headers: { "x-model": options.model, "x-language": options.language },
   });

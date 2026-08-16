@@ -12,10 +12,10 @@ Built with Tauri 2, React 19, Vite and Tailwind 4.
 
 ## Prerequisites
 
-| Requirement | Notes |
-| --- | --- |
-| Node ≥ 22 | see `engines` in `package.json` |
-| Rust (stable) | install via [rustup](https://rustup.rs) |
+| Requirement       | Notes                                                                            |
+| ----------------- | -------------------------------------------------------------------------------- |
+| Node ≥ 22         | see `engines` in `package.json`                                                  |
+| Rust (stable)     | install via [rustup](https://rustup.rs)                                          |
 | Tauri system deps | see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS |
 
 On Debian/Ubuntu:
@@ -40,14 +40,14 @@ selected into your platform's app-data directory
 
 ## Models
 
-| Model | Download | Notes |
-| --- | --- | --- |
-| **Nemotron EN (int8)** | 892 MB | default — best size/quality balance |
-| Nemotron EN (int4) | 662 MB | smallest download |
-| Nemotron EN (fp32) | 2.5 GB | full precision |
-| Nemotron 3.5 multilingual | 2.6 GB | 40 language locales, selectable or auto-detected |
-| Parakeet Unified EN (int8) | 663 MB | offline + streaming English |
-| Parakeet TDT v3 | 2.5 GB | 25 languages, auto-detect |
+| Model                      | Download | Notes                                            |
+| -------------------------- | -------- | ------------------------------------------------ |
+| **Nemotron EN (int8)**     | 892 MB   | default — best size/quality balance              |
+| Nemotron EN (int4)         | 662 MB   | smallest download                                |
+| Nemotron EN (fp32)         | 2.5 GB   | full precision                                   |
+| Nemotron 3.5 multilingual  | 2.6 GB   | 40 language locales, selectable or auto-detected |
+| Parakeet Unified EN (int8) | 663 MB   | offline + streaming English                      |
+| Parakeet TDT v3            | 2.5 GB   | 25 languages, auto-detect                        |
 
 Nemotron and Parakeet weights are covered by the
 [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/),
@@ -60,14 +60,14 @@ Only one model is held in memory at a time; switching models in settings unloads
 
 Run from the repo root; they fan out across the npm workspaces.
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Vite dev server only (no native shell) |
-| `npm run tauri dev` | full desktop app with hot reload |
-| `npm run build` | typecheck and build the frontend bundle |
-| `npm test` | unit tests (vitest) |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run format` | Prettier write |
+| Command             | Purpose                                 |
+| ------------------- | --------------------------------------- |
+| `npm run dev`       | Vite dev server only (no native shell)  |
+| `npm run tauri dev` | full desktop app with hot reload        |
+| `npm run build`     | typecheck and build the frontend bundle |
+| `npm test`          | unit tests (vitest)                     |
+| `npm run typecheck` | `tsc --noEmit`                          |
+| `npm run format`    | Prettier write                          |
 
 Backend tests are `cargo test` inside `apps/desktop/src-tauri`. To exercise a model end to end
 without the GUI:

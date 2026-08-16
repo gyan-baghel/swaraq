@@ -31,7 +31,9 @@ describe("audio capture", () => {
       new Float32Array([0.2]),
       new Float32Array([0.3, 0.4]),
     ]);
-    expect(Array.from(joined)).toEqual([0, 0.1, 0.2, 0.3, 0.4].map((n) => Math.fround(n)));
+    expect(Array.from(joined)).toEqual(
+      [0, 0.1, 0.2, 0.3, 0.4].map((n) => Math.fround(n)),
+    );
   });
 
   it("returns an empty buffer when nothing was captured", () => {
@@ -39,7 +41,9 @@ describe("audio capture", () => {
   });
 
   it("registers the processor name the recorder instantiates", () => {
-    expect(PCM_WORKLET_SOURCE).toContain(`registerProcessor(${JSON.stringify(PCM_PROCESSOR_NAME)}`);
+    expect(PCM_WORKLET_SOURCE).toContain(
+      `registerProcessor(${JSON.stringify(PCM_PROCESSOR_NAME)}`,
+    );
   });
 });
 
@@ -69,7 +73,9 @@ describe("settings migration", () => {
   });
 
   it("keeps values whose type still matches and ignores ones that do not", () => {
-    expect(sanitizeSettings({ autoCopy: true, confirmDiscard: "yes" })).toEqual({ autoCopy: true });
+    expect(sanitizeSettings({ autoCopy: true, confirmDiscard: "yes" })).toEqual(
+      { autoCopy: true },
+    );
   });
 
   it("tolerates a missing or malformed store", () => {

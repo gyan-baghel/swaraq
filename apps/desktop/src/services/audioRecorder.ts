@@ -57,7 +57,9 @@ export class AudioRecorder {
     const context = new AudioContext({ sampleRate: TARGET_SAMPLE_RATE });
     this.context = context;
 
-    const blob = new Blob([PCM_WORKLET_SOURCE], { type: "application/javascript" });
+    const blob = new Blob([PCM_WORKLET_SOURCE], {
+      type: "application/javascript",
+    });
     const url = URL.createObjectURL(blob);
     try {
       await context.audioWorklet.addModule(url);
@@ -70,7 +72,9 @@ export class AudioRecorder {
       numberOfOutputs: 0,
       channelCount: 1,
     });
-    this.node.port.onmessage = (event: MessageEvent<{ samples: Float32Array; rms: number }>) => {
+    this.node.port.onmessage = (
+      event: MessageEvent<{ samples: Float32Array; rms: number }>,
+    ) => {
       this.chunks.push(event.data.samples);
       onLevel?.(event.data.rms);
     };
