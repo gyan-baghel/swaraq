@@ -147,6 +147,24 @@ on WebKitGTK's Opus decoding, which varies with the installed GStreamer plugins.
 Samples cross the IPC boundary as a raw request body; a 30 s utterance is ~1.9 MB of floats,
 which JSON would inflate roughly fivefold.
 
+## Running in the background
+
+Swaraq lives in the system tray. **Closing the window does not quit it** — the hold key has to
+keep working while the window is shut, so ✕ hides it and **Quit** is in the tray menu. Clicking
+the tray icon brings the window back, as does launching the app again.
+
+The tray menu also offers _Copy last transcript_, so the most recent dictation is reachable
+without opening the window.
+
+GNOME has no native tray; Ubuntu provides one through its AppIndicators extension. On a
+desktop without a tray host, Swaraq detects that at startup and the close button **quits**
+instead — hiding into a tray that is not there would leave a running process with no window
+and no way to stop it.
+
+**Start at login** is in Settings and off by default. It is worth turning on if you use
+dictation regularly, since the hold key only works while the app is running — but it means a
+background process holding the keyboard-read grant from boot, so it is opt-in.
+
 ## Keyboard
 
 **Right Ctrl** — hold to dictate into the focused window, release to insert.

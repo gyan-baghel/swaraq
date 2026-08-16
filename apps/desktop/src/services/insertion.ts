@@ -52,6 +52,16 @@ export function grantInputAccess(): Promise<InputAccessStatus | null> {
 }
 
 /** The exact script the grant will run, so it can be shown before prompting. */
+/** Whether Swaraq launches at login. */
+export function autostartEnabled(): Promise<boolean> {
+  return invoke<boolean>("autostart_enabled");
+}
+
+/** Returns the state actually in effect afterwards, not what was requested. */
+export function setAutostart(enabled: boolean): Promise<boolean> {
+  return invoke<boolean>("set_autostart", { enabled });
+}
+
 export function inputAccessScript(): Promise<string> {
   return invoke<string>("input_access_script");
 }

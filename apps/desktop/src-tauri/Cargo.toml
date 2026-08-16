@@ -18,7 +18,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# tray-icon draws the status icon; image-png decodes it.
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 tauri-plugin-store = "2"
 tauri-plugin-clipboard-manager = "2"
@@ -36,7 +37,7 @@ arboard = "3"
 cpal = "0.18"
 rubato = "0.16"
 tauri-plugin-single-instance = "2"
-tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"
 
 # Linux injects through /dev/uinput, below the compositor: it reaches every
 # window whatever the toolkit or display server, and never raises a portal
@@ -44,6 +45,9 @@ tauri-plugin-global-shortcut = "2"
 # XDG RemoteDesktop portal (ashpd + reis), which is exactly what we removed.
 [target.'cfg(target_os = "linux")'.dependencies]
 evdev = "0.13"
+# Already in the tree via Tauri; used directly to ask the StatusNotifierWatcher
+# whether a tray host exists before trusting the tray.
+zbus = "5"
 # Same version wry already links, so this shares one webkit2gtk rather than
 # pulling a second copy. Needed to grant the webview microphone access.
 webkit2gtk = "=2.0.2"

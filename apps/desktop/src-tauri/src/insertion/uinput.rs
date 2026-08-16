@@ -196,6 +196,17 @@ fn build_device() -> Result<VirtualDevice, InsertError> {
     })
 }
 
+/// Drop the virtual keyboard.
+///
+/// The device is registered with the kernel, so without this it stays in the
+/// system's input device list after the process exits — `AppHandle::exit` does
+/// not unwind the threads holding it.
+pub fn release_device() {
+    if let Ok(mut slot) = device_slot().lock() {
+        *slot = None;
+    }
+}
+
 /// Type `text` as keystrokes. Blocking; callers run it off the async runtime.
 fn type_text(text: &str) -> Result<(), InsertError> {
     let mut slot = device_slot()

@@ -2,7 +2,10 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window and the dictation HUD",
-  "windows": ["main", "hud"],
+  "windows": [
+    "main",
+    "hud"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-show",
@@ -16,6 +19,8 @@
     "opener:default",
     "store:default",
     "clipboard-manager:allow-write-text",
-    "global-shortcut:default"
+    "autostart:allow-is-enabled",
+    "autostart:allow-enable",
+    "autostart:allow-disable"
   ]
 }

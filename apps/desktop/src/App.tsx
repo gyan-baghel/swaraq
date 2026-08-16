@@ -8,6 +8,7 @@ import {
   Keyboard,
   Languages,
   Mic,
+  Power,
   Radio,
   RotateCcw,
   Settings,
@@ -28,6 +29,8 @@ import { useDictation } from "./hooks/useDictation";
 import { useSettings } from "./hooks/useSettings";
 import {
   audioDevices,
+  autostartEnabled,
+  setAutostart,
   grantInputAccess,
   inputAccessScript,
   inputAccessStatus,
@@ -625,6 +628,58 @@ function DictationSettings() {
       </div>
 
       <InputAccessPanel />
+      <AutostartToggle />
+
+      <p className="px-1 text-[11px] leading-relaxed text-white/25">
+        Closing the window keeps Swaraq running in the tray so the hold key
+        still works. Quit from the tray menu.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Launch at login.
+ *
+ * Off unless asked for: this is a background process holding a keyboard-read
+ * grant, which is not something to add to someone's startup quietly.
+ */
+function AutostartToggle() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    autostartEnabled()
+      .then((v) => live && setEnabled(v))
+      .catch(() => live && setEnabled(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (enabled === null) return null;
+
+  const change = async (next: boolean) => {
+    setProblem(null);
+    try {
+      // Trust what the platform reports back, not what we asked for.
+      setEnabled(await setAutostart(next));
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  return (
+    <div className="space-y-1">
+      <Control icon={<Power />} label="Start at login">
+        <Toggle
+          checked={enabled}
+          onChange={(v) => void change(v)}
+          label="Start at login"
+        />
+      </Control>
+      {problem && <p className="px-4 text-[11px] text-red-400/90">{problem}</p>}
     </div>
   );
 }

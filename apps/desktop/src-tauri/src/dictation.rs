@@ -108,6 +108,29 @@ struct Running {
 pub struct DictationState {
     running: Arc<Mutex<Option<Running>>>,
     capture: Arc<Capture>,
+    /// Kept so the tray can offer "Copy last transcript" with the window shut.
+    last: Arc<Mutex<String>>,
+}
+
+impl DictationState {
+    /// The most recent finished transcript, or empty if there has not been one.
+    pub fn last_transcript(&self) -> String {
+        self.last.lock().map(|t| t.clone()).unwrap_or_default()
+    }
+
+    /// Release the microphone and abandon any session in flight.
+    ///
+    /// Called on the way out: `AppHandle::exit` does not unwind detached
+    /// threads, so the capture device has to be told explicitly or it outlives
+    /// the process it belongs to.
+    pub fn shutdown(&self) {
+        self.capture.stop();
+        if let Ok(mut slot) = self.running.lock() {
+            if let Some(mut running) = slot.take() {
+                running.audio_tx.take();
+            }
+        }
+    }
 }
 
 impl Default for DictationState {
@@ -115,6 +138,7 @@ impl Default for DictationState {
         Self {
             running: Arc::new(Mutex::new(None)),
             capture: Arc::new(Capture::new()),
+            last: Arc::new(Mutex::new(String::new())),
         }
     }
 }
@@ -321,6 +345,11 @@ pub async fn dictation_stop(
     .map_err(|e| format!("could not stop dictation: {e}"))??;
 
     let text = text.trim().to_string();
+    if !text.is_empty() {
+        if let Ok(mut last) = state.last.lock() {
+            *last = text.clone();
+        }
+    }
     if insert && !text.is_empty() {
         insertion::detect()
             .insert(&text, method)
@@ -386,6 +415,30 @@ pub async fn selected_text() -> Result<Option<String>, InsertError> {
 #[tauri::command]
 pub async fn replace_selection(text: String) -> Result<(), InsertError> {
     insertion::detect().replace_selection(&text).await
+}
+
+/// Whether Swaraq is set to launch at login.
+#[tauri::command]
+pub fn autostart_enabled(app: AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+/// Turn launch-at-login on or off.
+///
+/// Off by default and only ever changed from Settings: a background process
+/// holding a keyboard-read grant should not add itself to login unasked.
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    result.map_err(|e| format!("could not change the launch-at-login setting: {e}"))?;
+    Ok(manager.is_enabled().unwrap_or(enabled))
 }
 
 // ---------------------------------------------------------------------------

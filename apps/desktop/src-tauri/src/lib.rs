@@ -3,10 +3,12 @@ mod dictation;
 pub mod hotkey;
 pub mod insertion;
 mod transcribe;
+mod tray;
 
 use dictation::DictationState;
 use tauri::{Emitter, Manager};
 use transcribe::ModelCache;
+use tray::{CloseAction, TrayAvailable};
 
 /// Watch the keyboard for the hold key and drive dictation from it.
 ///
@@ -77,14 +79,20 @@ pub fn run() {
         // custom keybinding work as a hotkey on Wayland.
         // Keeps a second copy from starting; the running instance surfaces.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_focus();
-            }
+            // The window may be hidden in the tray, and a hidden window cannot
+            // take focus — so show it first. Without this, relaunching looks
+            // like nothing happened.
+            tray::show_main(app);
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // Launch at login is opt-in from Settings; registering the plugin does
+        // not enable it.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(ModelCache::default())
         .manage(DictationState::default())
         .setup(|app| {
@@ -100,8 +108,41 @@ pub fn run() {
                 let _ = hud.set_focusable(false);
             }
 
+            // Must come before the close handler can fire: it decides whether
+            // closing the window hides the app or quits it.
+            let tray_available = tray::install(app.handle());
+            app.manage(TrayAvailable(tray_available));
+
             start_hold_to_talk(app.handle().clone());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Only the main window. The HUD closing must never quit the app.
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle();
+                let available = app
+                    .try_state::<TrayAvailable>()
+                    .map(|t| t.0)
+                    .unwrap_or(false);
+
+                match tray::close_action(available) {
+                    CloseAction::Hide => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    CloseAction::Quit => {
+                        // Exit explicitly rather than letting the close through:
+                        // the hidden HUD window keeps Tauri's window map
+                        // non-empty, so ExitRequested would never fire and the
+                        // process would linger invisibly.
+                        tray::shutdown(app);
+                        app.exit(0);
+                    }
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             transcribe::list_models,
@@ -120,6 +161,8 @@ pub fn run() {
             dictation::input_access_status,
             dictation::grant_input_access,
             dictation::input_access_script,
+            dictation::autostart_enabled,
+            dictation::set_autostart,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
