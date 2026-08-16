@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use desktop_lib::hotkey::{self, HotkeyEvent};
+use swaraq_lib::hotkey::{self, HotkeyEvent};
 
 fn main() {
     if !hotkey::keyboards_readable() {

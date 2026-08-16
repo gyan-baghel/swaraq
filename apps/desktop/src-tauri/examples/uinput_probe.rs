@@ -10,7 +10,7 @@
 //! cargo run --example uinput_probe -- "hello there" # focus a field, then type
 //! ```
 
-use desktop_lib::insertion::{setup, uinput, InsertMethod, TextInsertionBackend};
+use swaraq_lib::insertion::{setup, uinput, InsertMethod, TextInsertionBackend};
 
 fn main() {
     let arg = std::env::args().nth(1);

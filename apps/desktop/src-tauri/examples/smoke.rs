@@ -7,7 +7,7 @@
 //! ```text
 //! espeak-ng -w /tmp/s.wav "hello there"
 //! ffmpeg -i /tmp/s.wav -ac 1 -ar 16000 -f f32le /tmp/s.f32
-//! cargo run --example smoke -- ~/.local/share/com.gyanendra.whisper/models/nemotron-en-int4 /tmp/s.f32
+//! cargo run --example smoke -- ~/.local/share/com.vanuku.swaraq/models/nemotron-en-int4 /tmp/s.f32
 //! ```
 
 use std::{env, fs, time::Instant};

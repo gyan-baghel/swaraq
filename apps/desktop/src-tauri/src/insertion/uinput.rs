@@ -31,7 +31,7 @@ use super::{Capabilities, InsertError, InsertMethod, TextInsertionBackend};
 
 /// Shown in `/proc/bus/input/devices` and in desktop device lists, so it needs
 /// to be recognisable rather than cryptic.
-const DEVICE_NAME: &str = "Whisper Dictation Keyboard";
+pub(crate) const DEVICE_NAME: &str = "Swaraq Dictation Keyboard";
 
 /// Pause between keystrokes. Applications can drop bursts of synthetic input;
 /// ydotool defaults to 12 ms, which would take three seconds for a sentence.

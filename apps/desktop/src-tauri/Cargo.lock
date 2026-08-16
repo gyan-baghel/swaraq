@@ -1136,36 +1136,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "desktop"
-version = "0.1.0"
-dependencies = [
- "accessibility-ng",
- "arboard",
- "async-trait",
- "core-foundation 0.10.1",
- "cpal",
- "enigo",
- "evdev",
- "futures-util",
- "parakeet-rs",
- "reqwest 0.12.28",
- "rubato",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-store",
- "thiserror 2.0.20",
- "tokio",
- "uiautomation",
- "webkit2gtk",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4746,6 +4716,36 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "swaraq"
+version = "0.1.0"
+dependencies = [
+ "accessibility-ng",
+ "arboard",
+ "async-trait",
+ "core-foundation 0.10.1",
+ "cpal",
+ "enigo",
+ "evdev",
+ "futures-util",
+ "parakeet-rs",
+ "reqwest 0.12.28",
+ "rubato",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-store",
+ "thiserror 2.0.20",
+ "tokio",
+ "uiautomation",
+ "webkit2gtk",
+]
 
 [[package]]
 name = "swift-rs"

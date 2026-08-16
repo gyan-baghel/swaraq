@@ -138,7 +138,7 @@ fn run(rx: Receiver<Command>) {
                 }
                 match open(device, sink) {
                     Ok(started) => active = Some(started),
-                    Err(e) => eprintln!("whisper: could not start capture: {e}"),
+                    Err(e) => eprintln!("swaraq: could not start capture: {e}"),
                 }
             }
             Command::Stop => {
@@ -179,7 +179,7 @@ fn open(device_name: Option<String>, sink: Sink) -> Result<Active, String> {
 
     let resampler = FrameResampler::new(sample_rate)?;
     if !resampler.is_passthrough() {
-        eprintln!("whisper: capturing at {sample_rate} Hz, resampling to 16 kHz");
+        eprintln!("swaraq: capturing at {sample_rate} Hz, resampling to 16 kHz");
     }
 
     let pipeline = Arc::new(Mutex::new(Pipeline {
@@ -197,7 +197,7 @@ fn open(device_name: Option<String>, sink: Sink) -> Result<Active, String> {
         }
     };
 
-    let on_error = |e| eprintln!("whisper: audio stream error: {e}");
+    let on_error = |e| eprintln!("swaraq: audio stream error: {e}");
 
     // Integer formats are widened to f32 rather than rejected: WASAPI and some
     // ALSA devices only offer i16.

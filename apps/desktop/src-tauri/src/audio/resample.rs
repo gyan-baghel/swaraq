@@ -108,7 +108,7 @@ impl FrameResampler {
                 Err(e) => {
                     // A resampler error is not recoverable mid-stream, but
                     // dropping one block beats tearing down the recording.
-                    eprintln!("whisper: resample failed, dropping block: {e}");
+                    eprintln!("swaraq: resample failed, dropping block: {e}");
                 }
             }
         }
@@ -157,7 +157,7 @@ impl FrameResampler {
                     }
                 }
                 Err(e) => {
-                    eprintln!("whisper: resample flush failed: {e}");
+                    eprintln!("swaraq: resample flush failed: {e}");
                     break;
                 }
             }

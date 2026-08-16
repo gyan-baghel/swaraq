@@ -37,7 +37,7 @@ pub const HOLD_KEY: KeyCode = KeyCode::KEY_RIGHTCTRL;
 
 /// Our own virtual keyboard, which must never be treated as an input source.
 /// Reading back what we type would feed transcripts into the hotkey logic.
-const OWN_DEVICE_NAME: &str = "Whisper Dictation Keyboard";
+const OWN_DEVICE_NAME: &str = "Swaraq Dictation Keyboard";
 
 /// How often to look for keyboards plugged in after startup.
 const RESCAN_INTERVAL: Duration = Duration::from_secs(5);
@@ -195,6 +195,14 @@ mod tests {
         // Otherwise typing a transcript would be read back as input, and a
         // transcript containing the hold key could loop.
         assert!(!is_watchable(Some(OWN_DEVICE_NAME), true));
+    }
+
+    #[test]
+    fn the_filter_matches_the_device_we_actually_create() {
+        // These live in different modules and are only equal by convention.
+        // If they drift, the app reads its own synthetic keystrokes back and
+        // a transcript containing Right Ctrl could loop — so pin them together.
+        assert_eq!(OWN_DEVICE_NAME, crate::insertion::uinput::DEVICE_NAME);
     }
 
     #[test]

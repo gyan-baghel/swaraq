@@ -1,14 +1,14 @@
-# Whisper
+# Swaraq
 
-A private, local-first voice-to-text desktop app. Press the mic, speak, get a transcript.
-Audio never leaves your machine — transcription runs on-device via NVIDIA
+_स्वर (swara) — voice, tone._
+
+A private, local-first dictation app. Hold **Right Ctrl**, speak, release — the text is
+typed into whatever window you are in. Audio never leaves your machine — transcription runs on-device via NVIDIA
 [Nemotron](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b) and
 [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) ASR models, executed through
 ONNX Runtime by [parakeet-rs](https://crates.io/crates/parakeet-rs).
 
 Built with Tauri 2, React 19, Vite and Tailwind 4.
-
-> The app is still named "Whisper" from its original scaffold; it no longer uses OpenAI Whisper.
 
 ## Prerequisites
 
@@ -36,7 +36,7 @@ npm run tauri dev
 
 Speech models are **not** bundled. On first run the app offers to download the one you have
 selected into your platform's app-data directory
-(`~/.local/share/com.gyanendra.whisper/models` on Linux).
+(`~/.local/share/com.vanuku.swaraq/models` on Linux).
 
 ## Models
 
@@ -76,7 +76,7 @@ without the GUI:
 espeak-ng -w /tmp/s.wav "the quick brown fox jumps over the lazy dog"
 ffmpeg -i /tmp/s.wav -ac 1 -ar 16000 -f f32le /tmp/s.f32
 cd apps/desktop/src-tauri
-cargo run --example smoke -- ~/.local/share/com.gyanendra.whisper/models/nemotron-en-int4 /tmp/s.f32
+cargo run --example smoke -- ~/.local/share/com.vanuku.swaraq/models/nemotron-en-int4 /tmp/s.f32
 ```
 
 ## Layout
@@ -123,7 +123,7 @@ to join and no need to log out**.
 To undo it:
 
 ```bash
-sudo rm /etc/udev/rules.d/70-whisper-input.rules /etc/modules-load.d/whisper-uinput.conf
+sudo rm /etc/udev/rules.d/70-swaraq-input.rules /etc/modules-load.d/swaraq-uinput.conf
 ```
 
 Two limits, and in both cases the transcript is copied to the clipboard with a "press

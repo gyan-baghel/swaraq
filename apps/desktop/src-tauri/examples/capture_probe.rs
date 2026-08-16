@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 // Pull in the crate's own audio stack rather than reimplementing it, so this
 // exercises the same code the app runs.
-use desktop_lib::audio::{input_devices, Capture};
+use swaraq_lib::audio::{input_devices, Capture};
 
 fn main() {
     let seconds: u64 = std::env::args()

@@ -17,8 +17,8 @@ use std::path::Path;
 use serde::Serialize;
 
 pub const UINPUT_DEVICE: &str = "/dev/uinput";
-const MODULES_LOAD: &str = "/etc/modules-load.d/whisper-uinput.conf";
-const UDEV_RULE: &str = "/etc/udev/rules.d/70-whisper-input.rules";
+const MODULES_LOAD: &str = "/etc/modules-load.d/swaraq-uinput.conf";
+const UDEV_RULE: &str = "/etc/udev/rules.d/70-swaraq-input.rules";
 
 /// What is standing between us and being able to type.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -130,7 +130,7 @@ pub fn status() -> UinputStatus {
 pub fn setup_script() -> String {
     format!(
         r#"#!/bin/sh
-# Installed by Whisper to allow typing transcripts into other applications.
+# Installed by Swaraq to allow typing transcripts into other applications.
 # Remove {UDEV_RULE} and {MODULES_LOAD} to undo.
 set -e
 
@@ -173,7 +173,7 @@ fn staging_dir() -> Result<std::path::PathBuf, String> {
          the setup script in. Refusing to use /tmp, which other users can write to."
             .to_string()
     })?;
-    let dir = std::path::PathBuf::from(base).join("whisper-uinput-setup");
+    let dir = std::path::PathBuf::from(base).join("swaraq-input-setup");
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot stage the setup script: {e}"))?;
 
     #[cfg(unix)]
