@@ -379,6 +379,21 @@ pub fn audio_devices() -> Vec<String> {
     crate::audio::input_devices()
 }
 
+#[tauri::command]
+pub fn microphone_test_start(app: AppHandle, state: State<'_, DictationState>, device: Option<String>) -> Result<(), String> {
+    if state.running.lock().map_err(|_| "state poisoned")?.is_some() {
+        return Err("stop dictation before testing the microphone".into());
+    }
+    state.capture.start(device, Box::new(move |block| {
+        let _ = app.emit("microphone-test-level", block.rms);
+    }))
+}
+
+#[tauri::command]
+pub fn microphone_test_stop(state: State<'_, DictationState>) {
+    state.capture.stop();
+}
+
 /// Discard a session without transcribing or inserting.
 #[tauri::command]
 pub fn dictation_cancel(state: State<'_, DictationState>) {

@@ -1,0 +1,343 @@
+---
+import "../styles/global.css";
+
+import ArrowRight from "@lucide/astro/icons/arrow-right";
+import Check from "@lucide/astro/icons/check";
+import Clock from "@lucide/astro/icons/clock";
+import Copy from "@lucide/astro/icons/copy";
+import Cpu from "@lucide/astro/icons/cpu";
+import Download from "@lucide/astro/icons/download";
+import Keyboard from "@lucide/astro/icons/keyboard";
+import Mic from "@lucide/astro/icons/mic";
+import Minus from "@lucide/astro/icons/minus";
+import Settings from "@lucide/astro/icons/settings";
+import ShieldCheck from "@lucide/astro/icons/shield-check";
+import Square from "@lucide/astro/icons/square";
+import X from "@lucide/astro/icons/x";
+
+// TODO(gyanendra): point at the real repository before launch — these three
+// links currently land on github.com itself.
+const REPO_URL = "https://github.com";
+
+// TODO(gyanendra): set to the real domain before launch — canonical and OG
+// URLs must be absolute, so a placeholder produces wrong social cards.
+const SITE_URL = "https://swaraq.app";
+const DESCRIPTION =
+  "Swaraq is private, local-first voice dictation for your desktop. Hold Right Ctrl, speak, and the text appears in whatever app you are using.";
+const year = new Date().getFullYear();
+
+// The level meter that closes the hero. Mirrors the app's HUD, which draws 28
+// bars that peak in the middle so the whole row moves on quiet speech rather
+// than only the edges.
+const BAR_COUNT = 32;
+const bars = Array.from({ length: BAR_COUNT }, (_, index) => {
+  const distance = Math.abs(index - (BAR_COUNT - 1) / 2) / ((BAR_COUNT - 1) / 2);
+  return {
+    height: Math.round(5 + (1 - distance) * 23),
+    delay: (index * 0.045).toFixed(2),
+  };
+});
+
+const features = [
+  {
+    number: "01",
+    icon: Keyboard,
+    title: "Hold. Speak. Done.",
+    copy: "Hold Right Ctrl, say what you mean, and release. Swaraq types it wherever your cursor already is.",
+  },
+  {
+    number: "02",
+    icon: Cpu,
+    title: "Stays on your device",
+    copy: "Your audio never leaves your computer. Transcription runs locally on NVIDIA Nemotron and Parakeet speech models.",
+  },
+  {
+    number: "03",
+    icon: ShieldCheck,
+    title: "Nothing to sign up for",
+    copy: "No account, no telemetry, no upload. The app reaches the network once, to fetch the model you choose.",
+  },
+];
+---
+
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="description" content={DESCRIPTION} />
+    <link rel="canonical" href={SITE_URL} />
+    <link rel="icon" type="image/svg+xml" href="/swaraq.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.ico" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f7f7" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#181818" />
+    <title>Swaraq — Your voice, instantly in text</title>
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Swaraq" />
+    <meta property="og:title" content="Swaraq — Your voice, instantly in text" />
+    <meta property="og:description" content={DESCRIPTION} />
+    <meta property="og:url" content={SITE_URL} />
+    <meta property="og:image" content={`${SITE_URL}/swaraq.svg`} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Swaraq — Your voice, instantly in text" />
+    <meta name="twitter:description" content={DESCRIPTION} />
+  </head>
+
+  <body class="m-0 bg-canvas font-sans text-ink antialiased">
+    <header class="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-6 lg:px-10">
+      <a href="/" class="flex items-center gap-2.5 rounded-md" aria-label="Swaraq home">
+        <img src="/swaraq.svg" alt="" width="36" height="36" class="size-9" />
+        <span class="text-lg font-semibold tracking-[-0.015em]">Swaraq</span>
+      </a>
+
+      <a
+        href="#download"
+        class="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover"
+      >
+        <Download class="size-4" stroke-width={1.75} />
+        Download
+      </a>
+    </header>
+
+    <main>
+      <!-- Hero -->
+      <section class="mx-auto flex min-h-[calc(100svh-5.25rem)] max-w-6xl flex-col px-6 lg:px-10">
+        <div class="grid flex-1 items-center gap-14 py-12 lg:grid-cols-2 lg:py-16">
+        <div class="max-w-xl">
+          <p class="mb-6 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted">
+            <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
+            Private, local-first dictation
+          </p>
+
+          <h1 class="text-4xl leading-[1.05] font-semibold tracking-[-0.03em] sm:text-5xl lg:text-6xl">
+            Your thoughts, at the speed of voice.
+          </h1>
+
+          <p class="mt-6 max-w-lg text-lg leading-8 text-muted">
+            Hold a key, speak naturally, and Swaraq types it into whatever
+            window you are already in — without sending a word to the cloud.
+          </p>
+
+          <div id="download" class="mt-8 flex flex-col gap-3 sm:flex-row">
+            <a
+              href={REPO_URL}
+              class="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover"
+            >
+              <Download class="size-4" stroke-width={1.75} />
+              Download for desktop
+            </a>
+            <a
+              href="#how"
+              class="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-5 text-sm font-medium text-ink transition-colors hover:bg-raised"
+            >
+              See how it works
+              <ArrowRight class="size-4" stroke-width={1.75} />
+            </a>
+          </div>
+
+          <p class="mt-4 text-sm text-subtle">
+            Free and open source · Runs entirely on your own machine
+          </p>
+        </div>
+
+        <!--
+          A faithful reduction of the actual app window, not a generic mockup:
+          same title bar controls, same hold-to-talk headline, same scratchpad
+          panel. If the product UI changes, this has to change with it.
+        -->
+        <div class="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-surface" role="img"
+          aria-label="The Swaraq window: a microphone button above the instruction to hold Right Ctrl to dictate, and a scratchpad showing the last transcript.">
+          <div class="flex h-11 items-center gap-2 border-b border-line px-3">
+            <svg viewBox="85 159 342 178" class="h-3 w-auto text-ink" fill="none" stroke="currentColor"
+              stroke-width="46" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M108 256l50-58 50 116 50-132 50 132 50-116 46 58" />
+            </svg>
+            <span class="flex-1 text-sm font-semibold tracking-[-0.01em]">Swaraq</span>
+            <span class="flex items-center gap-0.5 text-subtle" aria-hidden="true">
+              <Clock class="size-4" stroke-width={1.75} />
+              <Settings class="size-4" stroke-width={1.75} />
+              <Minus class="ml-1 size-4" />
+              <Square class="size-3.5" stroke-width={1.75} />
+              <X class="size-4" />
+            </span>
+          </div>
+
+          <div class="flex flex-col items-center gap-6 px-6 py-10 text-center">
+            <span class="grid size-24 place-items-center rounded-full border border-line bg-surface text-accent">
+              <Mic class="size-10" stroke-width={1.5} aria-hidden="true" />
+            </span>
+
+            <div>
+              <p class="text-xl font-semibold tracking-[-0.02em]">
+                Hold <kbd class="inline-flex h-7 items-center rounded-md border border-line-strong bg-surface px-1.5 align-middle font-sans text-base font-semibold">Right Ctrl</kbd> to dictate
+              </p>
+              <p class="mx-auto mt-2 max-w-xs text-sm leading-6 text-muted">
+                Speak, then release — Swaraq types the text into whatever window
+                you are in.
+              </p>
+            </div>
+
+            <div class="w-full overflow-hidden rounded-[10px] border border-line text-left">
+              <div class="flex items-center gap-2 border-b border-line px-3 py-2">
+                <span class="flex-1 text-xs font-semibold tracking-wide text-subtle uppercase">Scratchpad</span>
+                <Copy class="size-4 text-subtle" stroke-width={1.75} aria-hidden="true" />
+              </div>
+              <p class="px-3 py-2.5 text-sm leading-6">
+                Let’s turn that idea into something clear, useful, and ready to
+                share.
+              </p>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <a
+          href="#how"
+          class="group mx-auto flex shrink-0 flex-col items-center gap-2 rounded-lg pt-6 pb-8"
+          aria-label="Scroll to how it works"
+        >
+          <span class="flex h-8 items-end gap-[3px]" aria-hidden="true">
+            {
+              bars.map((bar) => (
+                <span
+                  class="meter-bar w-[3px] rounded-full bg-line-strong transition-colors group-hover:bg-ink"
+                  style={`height:${bar.height}px;animation-delay:${bar.delay}s`}
+                />
+              ))
+            }
+          </span>
+          <span class="text-xs font-medium text-subtle transition-colors group-hover:text-ink">
+            See how it works
+          </span>
+        </a>
+      </section>
+
+      <!-- How it works -->
+      <section id="how" class="bg-band px-6 py-24 text-band-ink lg:px-10 lg:py-28">
+        <div class="mx-auto max-w-6xl">
+          <div class="max-w-2xl">
+            <p class="text-xs font-semibold tracking-wide text-band-muted uppercase">
+              Effortless by design
+            </p>
+            <h2 class="mt-3 text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">
+              Less typing. More thinking.
+            </h2>
+          </div>
+
+          <div class="mt-12 grid gap-px overflow-hidden rounded-xl border border-band-line bg-band-line md:grid-cols-3">
+            {
+              features.map((feature) => (
+                <article class="bg-band p-8">
+                  <div class="flex items-center gap-3">
+                    <feature.icon class="size-5 text-band-ink" stroke-width={1.5} aria-hidden="true" />
+                    <span class="text-xs font-semibold text-band-muted tabular-nums">
+                      {feature.number}
+                    </span>
+                  </div>
+                  <h3 class="mt-8 text-lg font-semibold tracking-[-0.02em]">
+                    {feature.title}
+                  </h3>
+                  <p class="mt-2 text-sm leading-7 text-band-muted">{feature.copy}</p>
+                </article>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <!-- Privacy -->
+      <section id="privacy" class="px-6 py-24 lg:px-10 lg:py-28">
+        <div class="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-2">
+          <div class="rounded-xl border border-line bg-surface p-10 sm:p-12">
+            <ShieldCheck class="size-8 text-ink" stroke-width={1.4} aria-hidden="true" />
+            <p class="mt-8 text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">
+              Your voice belongs to you.
+            </p>
+            <p class="mt-3 max-w-md leading-7 text-muted">
+              No accounts. No cloud processing. No audio uploads. Swaraq runs its
+              speech models entirely on your machine.
+            </p>
+            <ul class="mt-8 space-y-3 text-sm">
+              {
+                [
+                  "Audio is never written to disk",
+                  "Transcripts stay on this device, and only if you ask",
+                  "The network is used once, to download a model",
+                ].map((item) => (
+                  <li class="flex items-start gap-2.5">
+                    <Check class="mt-0.5 size-4 shrink-0 text-success" stroke-width={2} aria-hidden="true" />
+                    <span class="text-muted">{item}</span>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+
+          <div class="lg:pl-6">
+            <p class="text-xs font-semibold tracking-wide text-subtle uppercase">Built for trust</p>
+            <h2 class="mt-3 text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">
+              Fast because it’s local.<br />Private by default.
+            </h2>
+            <p class="mt-5 max-w-xl text-lg leading-8 text-muted">
+              Swaraq uses on-device NVIDIA Nemotron and Parakeet models. Your
+              words stay close, latency stays low, and dictation keeps feeling
+              immediate.
+            </p>
+            <a
+              href={REPO_URL}
+              class="mt-7 inline-flex items-center gap-2 rounded-md text-sm font-medium text-ink transition-colors hover:text-muted"
+            >
+              Explore the source
+              <ArrowRight class="size-4" stroke-width={1.75} />
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-line px-6 py-8 lg:px-10">
+      <div class="mx-auto flex max-w-6xl flex-col gap-4 text-sm text-subtle sm:flex-row sm:items-center sm:justify-between">
+        <p class="flex items-center gap-2">
+          <img src="/swaraq.svg" alt="" width="24" height="24" class="size-6" />
+          <span class="font-semibold text-ink">Swaraq</span>
+          <span>— स्वर, voice and tone.</span>
+        </p>
+        <p class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span>&copy; {year} Vanuku</span>
+          <a href="/privacy" class="rounded-md transition-colors hover:text-ink">Privacy</a>
+          <a href={REPO_URL} class="rounded-md transition-colors hover:text-ink">Source</a>
+          <a href={`${REPO_URL}/blob/main/THIRD_PARTY.md`} class="rounded-md transition-colors hover:text-ink">Licences</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>
+
+<style>
+  /*
+     Each bar breathes on its own delay, so the row reads as speech rather than
+     a synchronised bounce. Transform only — no layout work per frame.
+  */
+  @keyframes speak {
+    0%,
+    100% {
+      transform: scaleY(0.3);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
+  .meter-bar {
+    transform-origin: bottom;
+    animation: speak 1.5s ease-in-out infinite;
+  }
+
+  /* Motion is decorative here: the meter still reads as a waveform at rest. */
+  @media (prefers-reduced-motion: reduce) {
+    .meter-bar {
+      animation: none;
+    }
+  }
+</style>

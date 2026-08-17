@@ -32,6 +32,8 @@ export default defineConfig(async () => ({
   },
 
   test: {
+    // Tests live outside `src`, mirroring its folder layout.
+    include: ["tests/**/*.test.{ts,tsx}"],
     // Component and DOM-facing tests need a document; the pure ones don't care.
     environment: "jsdom",
   },

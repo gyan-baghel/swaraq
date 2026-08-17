@@ -51,7 +51,7 @@ selected into your platform's app-data directory
 
 Nemotron and Parakeet weights are covered by the
 [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/),
-not the MIT/Apache terms of this repository. They are fetched at runtime rather than
+not the MIT terms of this repository. They are fetched at runtime rather than
 redistributed here.
 
 Only one model is held in memory at a time; switching models in settings unloads the previous one.
@@ -171,3 +171,16 @@ background process holding the keyboard-read grant from boot, so it is opt-in.
 
 The in-app button records to the app's own transcript panel instead, and works without the
 input-access grant.
+
+## License
+
+Swaraq's source code is MIT licensed — see [LICENSE](LICENSE).
+
+Speech model weights are **not** covered by it: they are fetched at runtime and
+provided by NVIDIA under the [NVIDIA Open Model License][nvidia]. Bundled
+third-party components keep their own licences, listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).
+
+[nvidia]: https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+
+Security reports: see [SECURITY.md](SECURITY.md).

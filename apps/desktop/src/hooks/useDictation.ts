@@ -10,6 +10,7 @@ import {
   dictationCancel,
   dictationStart,
   dictationStop,
+  textInsertion,
 } from "../services/insertion";
 import type { AppSettings } from "../types";
 
@@ -59,7 +60,38 @@ export interface DictationOptions {
  * starts and stops sessions and manages the HUD window. Nothing here touches
  * the microphone, which is why the webview never asks for permission.
  */
-export function useDictation(settings: AppSettings) {
+export function formatTranscript(text: string, settings: AppSettings): string {
+  let formatted = text.trim();
+  if (settings.outputFormatting === "sentence" && formatted) {
+    formatted = formatted.replace(/\s+/g, " ");
+    formatted = formatted.replace(
+      /^([^\p{L}]*)(\p{L})/u,
+      (_, prefix: string, letter: string) =>
+        prefix + letter.toLocaleUpperCase(),
+    );
+    if (!/[.!?…]$/.test(formatted)) formatted += ".";
+  }
+  for (const entry of settings.customVocabulary) {
+    const phrase = entry.source.trim();
+    if (!phrase) continue;
+    const escaped = Array.from(phrase)
+      .map((char) => ("\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char))
+      .join("");
+    const pattern = new RegExp(
+      "(^|[^\\p{L}\\p{N}])(" + escaped + ")(?=$|[^\\p{L}\\p{N}])",
+      "giu",
+    );
+    formatted = formatted.replace(
+      pattern,
+      (_match, prefix: string) => prefix + entry.replacement,
+    );
+  }
+  return formatted;
+}
+export function useDictation(
+  settings: AppSettings,
+  onTranscript?: (text: string) => void,
+) {
   const [active, setActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastTranscript, setLastTranscript] = useState("");
@@ -77,6 +109,10 @@ export function useDictation(settings: AppSettings) {
     if (!hud) return;
     if (visible && settingsRef.current.showHud !== false) {
       await positionHud(hud);
+      // The panel floats over whatever the user is working in and has nothing
+      // to click, so let the cursor straight through it. Without this it can
+      // swallow a click or interrupt a drag that happens to land on the pill.
+      await hud.setIgnoreCursorEvents(true).catch(() => undefined);
       await hud.show();
     } else {
       await hud.hide();
@@ -105,11 +141,12 @@ export function useDictation(settings: AppSettings) {
     setActive(false);
     const options = optionsRef.current;
     try {
-      const text = await dictationStop(
-        options.insert !== false,
-        settingsRef.current.insertMethod,
-      );
+      const raw = await dictationStop(false, settingsRef.current.insertMethod);
+      const text = formatTranscript(raw, settingsRef.current);
+      if (options.insert !== false && text)
+        await textInsertion.insert(text, settingsRef.current.insertMethod);
       setLastTranscript(text);
+      onTranscript?.(text);
       return text;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
@@ -121,7 +158,7 @@ export function useDictation(settings: AppSettings) {
         setTimeout(() => void showHud(false), 900);
       }
     }
-  }, [showHud]);
+  }, [onTranscript, showHud]);
 
   /**
    * Run one session transition, with the guard and recovery both paths need.

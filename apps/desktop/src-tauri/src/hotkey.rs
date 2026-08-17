@@ -21,7 +21,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::Duration;
 
 use evdev::{Device, EventSummary, KeyCode};
@@ -34,6 +34,23 @@ use evdev::{Device, EventSummary, KeyCode};
 /// Right Ctrl types nothing and triggers nothing on its own. Wispr Flow picks
 /// `fn` on macOS and `Ctrl+Win` on Windows for the same reason.
 pub const HOLD_KEY: KeyCode = KeyCode::KEY_RIGHTCTRL;
+static ACTIVE_HOLD_KEY: LazyLock<RwLock<KeyCode>> = LazyLock::new(|| RwLock::new(HOLD_KEY));
+
+fn configured_hold_key() -> KeyCode {
+    ACTIVE_HOLD_KEY.read().map(|key| *key).unwrap_or(HOLD_KEY)
+}
+
+#[tauri::command]
+pub fn set_hold_key(key: String) -> Result<(), String> {
+    let code = match key.as_str() {
+        "right-ctrl" => KeyCode::KEY_RIGHTCTRL,
+        "right-alt" => KeyCode::KEY_RIGHTALT,
+        "caps-lock" => KeyCode::KEY_CAPSLOCK,
+        _ => return Err("unsupported hold-to-talk key".into()),
+    };
+    *ACTIVE_HOLD_KEY.write().map_err(|_| "hold-key state poisoned")? = code;
+    Ok(())
+}
 
 /// Our own virtual keyboard, which must never be treated as an input source.
 /// Reading back what we type would feed transcripts into the hotkey logic.
@@ -80,7 +97,7 @@ fn device_name(device: &Device) -> Option<String> {
 fn supports_hold_key(device: &Device) -> bool {
     device
         .supported_keys()
-        .map(|keys| keys.contains(HOLD_KEY))
+        .map(|keys| keys.contains(configured_hold_key()))
         .unwrap_or(false)
 }
 
@@ -175,7 +192,7 @@ fn read_device(mut device: Device, on_event: &(impl Fn(HotkeyEvent) + ?Sized)) {
             // Only the hold key is inspected. Every other keystroke is
             // discarded here, unexamined.
             if let EventSummary::Key(_, code, value) = event.destructure() {
-                if code != HOLD_KEY {
+                if code != configured_hold_key() {
                     continue;
                 }
                 if let Some(kind) = classify(value) {

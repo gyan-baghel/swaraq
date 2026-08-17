@@ -404,6 +404,17 @@ pub fn unload_model(cache: State<'_, ModelCache>) {
     }
 }
 
+#[tauri::command]
+pub fn delete_model(app: AppHandle, id: String, cache: State<'_, ModelCache>) -> Result<(), String> {
+    let model = spec(&id)?;
+    unload_model(cache);
+    let dir = model_dir(&app, model.id)?;
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|e| format!("could not delete model: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Transcribe raw 16 kHz mono `f32` PCM.
 ///
 /// The samples come in as the raw IPC body rather than JSON: a 30 s utterance

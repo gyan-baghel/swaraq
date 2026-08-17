@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { HashRouter } from "react-router-dom";
 import App from "./App";
 import "./assets/global.css";
 import Hud from "./windows/Hud";
@@ -11,5 +12,13 @@ import Hud from "./windows/Hud";
 const isHud = getCurrentWindow().label === "hud";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{isHud ? <Hud /> : <App />}</React.StrictMode>,
+  <React.StrictMode>
+    {isHud ? (
+      <Hud />
+    ) : (
+      <HashRouter>
+        <App />
+      </HashRouter>
+    )}
+  </React.StrictMode>,
 );

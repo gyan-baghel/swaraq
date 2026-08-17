@@ -1,0 +1,77 @@
+---
+import "../styles/global.css";
+import ArrowLeft from "@lucide/astro/icons/arrow-left";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Path only, e.g. "/privacy". Joined onto SITE_URL for canonical + OG. */
+  path: string;
+}
+
+const { title, description, path } = Astro.props;
+
+// TODO(gyanendra): set to the real domain before launch — canonical and OG
+// URLs must be absolute, so a placeholder here produces wrong social cards.
+const SITE_URL = "https://swaraq.app";
+const canonical = new URL(path, SITE_URL).href;
+const year = new Date().getFullYear();
+---
+
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+
+    <link rel="icon" type="image/svg+xml" href="/swaraq.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.ico" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f7f7" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#181818" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Swaraq" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL("/swaraq.svg", SITE_URL).href} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+  </head>
+
+  <body class="m-0 flex min-h-svh flex-col bg-canvas font-sans text-ink antialiased">
+    <header class="border-b border-line">
+      <div class="mx-auto flex max-w-3xl items-center gap-2.5 px-6 py-5">
+        <a href="/" class="flex items-center gap-2.5 rounded-md" aria-label="Swaraq home">
+          <img src="/swaraq.svg" alt="" width="28" height="28" class="size-7" />
+          <span class="font-semibold tracking-[-0.015em]">Swaraq</span>
+        </a>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-3xl flex-1 px-6 py-12 lg:py-16">
+      <a
+        href="/"
+        class="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted transition-colors hover:text-ink"
+      >
+        <ArrowLeft class="size-4" stroke-width={1.75} />
+        Back
+      </a>
+      <slot />
+    </main>
+
+    <footer class="border-t border-line px-6 py-8">
+      <div class="mx-auto flex max-w-3xl flex-col gap-2 text-sm text-subtle sm:flex-row sm:items-center sm:justify-between">
+        <p>&copy; {year} Vanuku</p>
+        <p class="flex gap-4">
+          <a href="/privacy" class="rounded-md transition-colors hover:text-ink">Privacy</a>
+          <a href="/" class="rounded-md transition-colors hover:text-ink">Home</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

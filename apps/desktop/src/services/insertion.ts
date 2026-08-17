@@ -108,3 +108,16 @@ export function dictationStop(
 export function dictationCancel(): Promise<void> {
   return invoke<void>("dictation_cancel");
 }
+
+export function setHoldKey(
+  key: "right-ctrl" | "right-alt" | "caps-lock",
+): Promise<void> {
+  return invoke<void>("set_hold_key", { key });
+}
+
+export function microphoneTestStart(device: string | null): Promise<void> {
+  return invoke<void>("microphone_test_start", { device });
+}
+export function microphoneTestStop(): Promise<void> {
+  return invoke<void>("microphone_test_stop");
+}

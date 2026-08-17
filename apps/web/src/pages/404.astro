@@ -1,0 +1,23 @@
+---
+import Page from "../layouts/Page.astro";
+---
+
+<Page
+  title="Page not found — Swaraq"
+  description="That page does not exist."
+  path="/404"
+>
+  <h1 class="mt-6 text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">
+    That page isn’t here.
+  </h1>
+  <p class="mt-4 max-w-lg text-lg leading-8 text-muted">
+    The link may be out of date, or the page may have moved. Everything lives on
+    the home page.
+  </p>
+  <a
+    href="/"
+    class="mt-8 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover"
+  >
+    Back to Swaraq
+  </a>
+</Page>

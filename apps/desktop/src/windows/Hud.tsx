@@ -1,5 +1,4 @@
 import { listen } from "@tauri-apps/api/event";
-import { Loader2, Mic } from "lucide-react";
 import { useEffect, useState } from "react";
 
 /**
@@ -9,17 +8,37 @@ import { useEffect, useState } from "react";
  * their editor — so this is the only visible surface. It renders state pushed
  * from the main window rather than owning any of it; the microphone and the
  * session both live there.
+ *
+ * Deliberately wordless. This floats over whatever the user is actually
+ * working in, so it has to answer one question — "is it hearing me?" — without
+ * asking to be read. Phase is carried by colour and motion; the transcript
+ * itself belongs in the app window, not on top of the user's document.
  */
 export interface HudState {
   phase: "listening" | "transcribing" | "inserted" | "error";
-  /** Latest partial transcript. Revised as more context arrives. */
+  /** Latest partial transcript. Shown in the main window, not here. */
   text: string;
   /** 0..1 input envelope. */
   level: number;
   message?: string;
 }
 
-const BARS = 28;
+const BARS = 20;
+
+/** Bar colour per phase. Motion does the rest. */
+const TINT = {
+  listening: "bg-accent",
+  transcribing: "bg-subtle",
+  inserted: "bg-success",
+  error: "bg-danger",
+} as const;
+
+function resolveDark() {
+  const stored = localStorage.getItem("swaraq-appearance");
+  if (stored === "dark") return true;
+  if (stored === "light") return false;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
 
 export default function Hud() {
   const [state, setState] = useState<HudState>({
@@ -27,69 +46,67 @@ export default function Hud() {
     text: "",
     level: 0,
   });
+  const [dark, setDark] = useState(resolveDark);
 
   useEffect(() => {
-    const pending = listen<HudState>("dictation-state", (event) =>
-      setState(event.payload),
-    );
+    // Re-read on every push: the panel is shown far more often than the
+    // appearance changes, so a state event is a reliable moment to resync.
+    const pending = listen<HudState>("dictation-state", (event) => {
+      setState(event.payload);
+      setDark(resolveDark());
+    });
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => setDark(resolveDark());
+    media.addEventListener("change", sync);
     return () => {
       void pending.then((unlisten) => unlisten());
+      media.removeEventListener("change", sync);
     };
   }, []);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+
+  const listening = state.phase === "listening";
+  const working = state.phase === "transcribing";
+
   return (
-    <div className="flex h-screen w-screen flex-col justify-between rounded-2xl border border-white/10 bg-black/90 p-4 text-white backdrop-blur-xl">
-      <div className="flex items-center gap-3">
-        {state.phase === "transcribing" ? (
-          <Loader2 className="size-4 shrink-0 animate-spin text-white/70" />
-        ) : (
-          <Mic
-            className={[
-              "size-4 shrink-0",
-              state.phase === "listening" ? "text-red-400" : "text-white/50",
-            ].join(" ")}
-          />
-        )}
-
-        {/* Level meter. Bars nearer the middle react to quieter speech, so the
-            whole row moves rather than only the edges. */}
-        <div aria-hidden className="flex h-6 flex-1 items-center gap-[3px]">
-          {Array.from({ length: BARS }, (_, i) => {
-            const distance = Math.abs(i - (BARS - 1) / 2) / ((BARS - 1) / 2);
-            const reach = Math.max(0, state.level * 4 - distance * 0.9);
-            return (
-              <span
-                key={i}
-                className="flex-1 rounded-full bg-white/70 transition-[height] duration-75"
-                style={{
-                  height: `${Math.max(2, Math.min(reach, 1) * 22)}px`,
-                  opacity: state.phase === "listening" ? 1 : 0.3,
-                }}
-              />
-            );
-          })}
-        </div>
-
-        <span className="shrink-0 text-[10px] tracking-wide text-white/40 uppercase">
-          {state.phase === "listening" && "Listening"}
-          {state.phase === "transcribing" && "Finishing"}
-          {state.phase === "inserted" && "Inserted"}
-          {state.phase === "error" && "Failed"}
-        </span>
-      </div>
-
-      <p
-        aria-live="polite"
-        className={[
-          "line-clamp-2 text-sm leading-snug",
-          state.phase === "error" ? "text-red-400/90" : "text-white/85",
-        ].join(" ")}
+    <div
+      className={`${dark ? "dark" : ""} flex h-screen w-screen items-center justify-center p-1 font-sans`}
+    >
+      <div
+        role="status"
+        aria-label={
+          { listening: "Listening", transcribing: "Transcribing", inserted: "Inserted", error: "Dictation failed" }[
+            state.phase
+          ]
+        }
+        className="flex h-full w-full items-center justify-center gap-[2px] rounded-full border border-line bg-surface px-3 shadow-[0_6px_18px_-6px_rgb(0_0_0_/_0.45)]"
       >
-        {state.message ?? state.text ?? ""}
-        {!state.message && !state.text && (
-          <span className="text-white/30">Speak now…</span>
-        )}
-      </p>
+        {Array.from({ length: BARS }, (_, index) => {
+          // Bars nearer the middle react to quieter speech, so the whole row
+          // moves rather than only the edges.
+          const distance = Math.abs(index - (BARS - 1) / 2) / ((BARS - 1) / 2);
+          const reach = Math.max(0, state.level * 4 - distance * 0.9);
+          const height = listening ? Math.max(2, Math.min(reach, 1) * 16) : 2;
+          return (
+            <span
+              key={index}
+              aria-hidden="true"
+              className={`w-[2px] flex-1 rounded-full transition-[height] duration-75 ${TINT[state.phase]} ${
+                working ? "hud-working" : ""
+              }`}
+              style={{
+                height: `${height}px`,
+                // A travelling shimmer while decoding: the row is flat, so the
+                // only signal that something is still happening is the wave.
+                animationDelay: working ? `${index * 0.05}s` : undefined,
+              }}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }

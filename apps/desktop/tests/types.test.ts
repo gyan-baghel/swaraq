@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeSettings } from "./hooks/useSettings";
-import { formatBytes } from "./services/transcription";
-import { DEFAULT_SETTINGS } from "./types";
+import { sanitizeSettings } from "../src/hooks/useSettings";
+import { formatBytes } from "../src/services/transcription";
+import { DEFAULT_SETTINGS } from "../src/types";
 
 // Audio capture, resampling and endpointing moved into Rust, so their tests
 // live in `src-tauri/src/audio/`. What is left here is the settings contract
@@ -17,10 +17,6 @@ describe("default application settings", () => {
     });
   });
 
-  it("does not copy to the clipboard until asked", () => {
-    expect(DEFAULT_SETTINGS.autoCopy).toBe(false);
-  });
-
   it("defaults to typing, which never touches the clipboard", () => {
     // Pasting has to restore the previous clipboard afterwards, and that
     // restore races the target application's read.
@@ -34,7 +30,6 @@ describe("settings migration", () => {
       model: "small",
       language: "auto",
       microphoneId: "default",
-      autoCopy: false,
       confirmDiscard: true,
       punctuation: true,
       wordTimestamps: true,
@@ -46,12 +41,13 @@ describe("settings migration", () => {
     expect(clean).not.toHaveProperty("wordTimestamps");
   });
 
-  it("keeps values whose type still matches and ignores ones that do not", () => {
-    expect(sanitizeSettings({ autoCopy: true, confirmDiscard: "yes" })).toEqual(
-      {
-        autoCopy: true,
-      },
-    );
+  it("keeps known values whose type still matches and ignores retired fields", () => {
+    expect(
+      sanitizeSettings({
+        showHud: false,
+        confirmDiscard: "yes",
+      }),
+    ).toEqual({ showHud: false });
   });
 
   it("tolerates a missing or malformed store", () => {
@@ -62,7 +58,6 @@ describe("settings migration", () => {
   it("fills in fields added after the store was written", () => {
     const clean = sanitizeSettings({
       model: "nemotron-en-int8",
-      autoCopy: true,
     });
     expect(clean).not.toHaveProperty("insertMethod");
     expect({ ...DEFAULT_SETTINGS, ...clean }.insertMethod).toBe("type");

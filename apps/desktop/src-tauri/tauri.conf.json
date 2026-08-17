@@ -18,13 +18,14 @@
         "height": 720,
         "minWidth": 820,
         "minHeight": 600,
+        "decorations": false,
         "center": true
       },
       {
         "label": "hud",
         "title": "Dictation",
-        "width": 380,
-        "height": 96,
+        "width": 152,
+        "height": 44,
         "resizable": false,
         "decorations": false,
         "transparent": true,

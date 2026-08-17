@@ -13,12 +13,37 @@ export interface AppSettings {
   /** Locale tag (`en-US`) or `auto`. Only multilingual models honour it. */
   language: string;
   microphoneId: string;
-  autoCopy: boolean;
   confirmDiscard: boolean;
   /** How dictated text reaches the focused app: paste the clipboard, or type it. */
   insertMethod: "paste" | "type";
   /** Show the floating panel while dictating. */
   showHud: boolean;
+  outputFormatting: "verbatim" | "sentence";
+  customVocabulary: VocabularyEntry[];
+  holdKey: "right-ctrl" | "right-alt" | "caps-lock";
+  historyEnabled: boolean;
+  historyRetentionDays: 7 | 30 | 90 | null;
+}
+
+/** Hold-to-talk keys, as they are printed on the keyboard. */
+export const HOLD_KEY_LABELS: Record<AppSettings["holdKey"], string> = {
+  "right-ctrl": "Right Ctrl",
+  "right-alt": "Right Alt",
+  "caps-lock": "Caps Lock",
+};
+
+export interface VocabularyEntry {
+  id: string;
+  source: string;
+  replacement: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  text: string;
+  createdAt: string;
+  modelId: string;
+  language: string;
 }
 
 /** One entry in the downloadable model catalog, as reported by Rust. */
@@ -48,8 +73,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   model: "nemotron-en-int8",
   language: "auto",
   microphoneId: "default",
-  autoCopy: false,
   confirmDiscard: true,
   insertMethod: "type",
   showHud: true,
+  outputFormatting: "verbatim",
+  customVocabulary: [],
+  holdKey: "right-ctrl",
+  historyEnabled: false,
+  historyRetentionDays: 30,
 };

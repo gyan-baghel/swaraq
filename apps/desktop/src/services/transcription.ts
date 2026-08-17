@@ -29,3 +29,7 @@ export function downloadModel(
   channel.onmessage = onProgress;
   return invoke<void>("download_model", { id, onProgress: channel });
 }
+
+export function deleteModel(id: string): Promise<void> {
+  return invoke<void>("delete_model", { id });
+}

@@ -185,12 +185,16 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             transcribe::list_models,
+            hotkey::set_hold_key,
             transcribe::model_languages,
             transcribe::download_model,
+            transcribe::delete_model,
             transcribe::unload_model,
             transcribe::transcribe,
             dictation::dictation_start,
             dictation::audio_devices,
+            dictation::microphone_test_start,
+            dictation::microphone_test_stop,
             dictation::dictation_stop,
             dictation::dictation_cancel,
             dictation::insertion_capabilities,

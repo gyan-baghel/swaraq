@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Figtree";
+  src: url("/fonts/Figtree/Figtree-VariableFont_wght.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+/*
+ * The same palette the desktop app ships, so the site and the product cannot
+ * drift apart. Token names and values are copied verbatim from
+ * `apps/desktop/src/assets/global.css`; the only difference is that the site
+ * follows the OS via `prefers-color-scheme` rather than an in-app class,
+ * because there is no appearance setting to honour here.
+ *
+ * Greys are deliberately neutral — zero hue — so the only colour on the page
+ * is state. Never write a raw hex in markup.
+ */
+@theme inline {
+  --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: var(--swaraq-canvas);
+  --color-surface: var(--swaraq-surface);
+  --color-raised: var(--swaraq-raised);
+
+  --color-line: var(--swaraq-line);
+  --color-line-strong: var(--swaraq-line-strong);
+
+  --color-ink: var(--swaraq-ink);
+  --color-muted: var(--swaraq-muted);
+  --color-subtle: var(--swaraq-subtle);
+
+  --color-primary: var(--swaraq-primary);
+  --color-primary-hover: var(--swaraq-primary-hover);
+  --color-primary-soft: var(--swaraq-primary-soft);
+  --color-accent: var(--swaraq-accent);
+  --color-on-primary: var(--swaraq-on-primary);
+
+  --color-success: var(--swaraq-success);
+  --color-warning: var(--swaraq-warning);
+  --color-danger: var(--swaraq-danger);
+
+  --color-focus: var(--swaraq-focus);
+
+  /* The dark band that breaks up the page. Fixed in both themes: it is a
+     deliberate inversion, not a themed surface. */
+  --color-band: var(--swaraq-band);
+  --color-band-ink: var(--swaraq-band-ink);
+  --color-band-muted: var(--swaraq-band-muted);
+  --color-band-line: var(--swaraq-band-line);
+}
+
+:root {
+  --swaraq-canvas: #f7f7f7;
+  --swaraq-surface: #ffffff;
+  --swaraq-raised: #ececec;
+  --swaraq-line: #e5e5e5;
+  --swaraq-line-strong: #cdcdcd;
+  --swaraq-ink: #0d0d0d;
+  --swaraq-muted: #5d5d5d;
+  --swaraq-subtle: #6b6b6b;
+  --swaraq-primary: #0d0d0d;
+  --swaraq-primary-hover: #333333;
+  --swaraq-primary-soft: #d4d4d4;
+  --swaraq-accent: #2f2f2f;
+  --swaraq-on-primary: #ffffff;
+  --swaraq-success: #17794e;
+  --swaraq-warning: #8a5a00;
+  --swaraq-danger: #c02626;
+  --swaraq-focus: #0d0d0d;
+
+  --swaraq-band: #181818;
+  --swaraq-band-ink: #ececec;
+  --swaraq-band-muted: #b4b4b4;
+  --swaraq-band-line: #353535;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --swaraq-canvas: #181818;
+    --swaraq-surface: #212121;
+    --swaraq-raised: #2f2f2f;
+    --swaraq-line: #353535;
+    --swaraq-line-strong: #4d4d4d;
+    --swaraq-ink: #ececec;
+    --swaraq-muted: #b4b4b4;
+    --swaraq-subtle: #909090;
+    --swaraq-primary: #ffffff;
+    --swaraq-primary-hover: #e0e0e0;
+    --swaraq-primary-soft: #3d3d3d;
+    --swaraq-accent: #d9d9d9;
+    --swaraq-on-primary: #0d0d0d;
+    --swaraq-success: #4ade9e;
+    --swaraq-warning: #f0b45c;
+    --swaraq-danger: #ff7a7a;
+    --swaraq-focus: #a0a0a0;
+
+    /* In dark the band has to separate from the page, not from white. */
+    --swaraq-band: #0d0d0d;
+    --swaraq-band-line: #2a2a2a;
+
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  /* One focus ring for the page, matching the app. Zero specificity so a
+     component can offset it without `!important`. */
+  :where(a, button, summary, input, select, textarea):focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-primary-soft);
+    color: var(--color-ink);
+  }
+}
