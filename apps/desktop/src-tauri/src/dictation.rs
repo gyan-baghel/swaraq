@@ -1,8 +1,9 @@
 //! Live dictation: stream speech to text and put it where the cursor is.
 //!
 //! Audio is captured natively (see [`crate::audio`]) and fed to the model in
-//! this process — it never crosses the IPC boundary. The frontend only renders
-//! what it is told over the `dictation-state` event.
+//! this process — it never crosses the IPC boundary. Rust publishes session
+//! snapshots; React temporarily formats, inserts, and saves completed results
+//! through acknowledgement commands until backend finalization owns that work.
 //!
 //! Three threads are involved, and the split matters:
 //!
@@ -23,7 +24,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::audio::{Block, Capture};
+use crate::diagnostics::Measurement;
 use crate::insertion::{self, Capabilities, InsertError, InsertMethod};
+use crate::session::{HistoryStatus, Mode, Outcome, Phase, SessionError, Snapshot};
 use crate::transcribe::{is_installed, load_engine, model_dir, spec, Arch, Engine};
 
 /// How a session turns audio into text.
@@ -74,109 +77,165 @@ impl Decoder {
             }
         }
     }
+}
 
-    fn streams(&self) -> bool {
-        matches!(self, Decoder::Streaming(_))
+/// Observable state and capture controls are synchronized together. Workers never
+/// hold this lock while decoding or joining another thread.
+struct Running {
+    audio_tx: Option<Sender<Block>>,
+    text: Arc<Mutex<String>>,
+    worker: std::thread::JoinHandle<Result<(), String>>,
+}
+#[derive(Default)]
+struct SessionInner {
+    snapshot: Snapshot,
+    running: Option<Running>,
+    last: String,
+    // IDs only, retained for this process so delayed starts cannot replay.
+    started: std::collections::HashSet<String>,
+}
+impl SessionInner {
+    fn begin(&mut self, id: String, mode: Mode) -> Result<(), String> {
+        if self.started.contains(&id) {
+            return Err("session identity already used".into());
+        }
+        self.snapshot.begin(id.clone(), mode)?;
+        self.started.insert(id);
+        Ok(())
     }
 }
-
-/// What the HUD renders. Mirrors `HudState` in `src/windows/Hud.tsx`.
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HudState {
-    pub phase: &'static str,
-    pub text: String,
-    pub level: f32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-}
-
-fn emit_hud(app: &AppHandle, state: HudState) {
-    let _ = app.emit("dictation-state", state);
-}
-
-/// A running session: the worker owns the model, this owns the controls.
-struct Running {
-    /// Dropping this ends the worker loop.
-    audio_tx: Option<Sender<Block>>,
-    /// Transcript so far, shared with the worker.
-    text: Arc<Mutex<String>>,
-    worker: Option<std::thread::JoinHandle<()>>,
-}
-
 #[derive(Clone)]
 pub struct DictationState {
-    running: Arc<Mutex<Option<Running>>>,
+    inner: Arc<Mutex<SessionInner>>,
     capture: Arc<Capture>,
-    /// Kept so the tray can offer "Copy last transcript" with the window shut.
-    last: Arc<Mutex<String>>,
 }
-
-impl DictationState {
-    /// The most recent finished transcript, or empty if there has not been one.
-    pub fn last_transcript(&self) -> String {
-        self.last.lock().map(|t| t.clone()).unwrap_or_default()
+impl Default for DictationState {
+    fn default() -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(SessionInner::default())),
+            capture: Arc::new(Capture::new()),
+        }
     }
-
-    /// Release the microphone and abandon any session in flight.
-    ///
-    /// Called on the way out: `AppHandle::exit` does not unwind detached
-    /// threads, so the capture device has to be told explicitly or it outlives
-    /// the process it belongs to.
+}
+impl DictationState {
+    fn update(
+        &self,
+        app: &AppHandle,
+        change: impl FnOnce(&mut SessionInner) -> Result<(), String>,
+    ) -> Result<Snapshot, String> {
+        let (snapshot, changed) = {
+            let mut inner = self.inner.lock().map_err(|_| "state poisoned")?;
+            let revision = inner.snapshot.revision;
+            change(&mut inner)?;
+            (inner.snapshot.clone(), revision != inner.snapshot.revision)
+        };
+        if changed {
+            crate::diagnostics::hud_event();
+            let _ = app.emit("dictation-state", &snapshot);
+        }
+        Ok(snapshot)
+    }
+    fn fail(&self, app: &AppHandle, id: &str, code: &str, message: String) {
+        let _ = self.update(app, |inner| {
+            inner.snapshot.matches(id)?;
+            if inner.snapshot.phase.terminal() {
+                return Ok(());
+            }
+            self.capture.stop();
+            inner.running.take();
+            inner.snapshot.phase = Phase::Error;
+            inner.snapshot.error = Some(SessionError::new(code, message));
+            inner.snapshot.revision += 1;
+            Ok(())
+        });
+    }
+    fn live(&self, id: &str) -> bool {
+        self.inner
+            .lock()
+            .map(|inner| {
+                inner.snapshot.session_id.as_deref() == Some(id)
+                    && matches!(inner.snapshot.phase, Phase::Listening | Phase::Transcribing)
+            })
+            .unwrap_or(false)
+    }
+    pub fn last_transcript(&self) -> String {
+        self.inner
+            .lock()
+            .map(|inner| inner.last.clone())
+            .unwrap_or_default()
+    }
     pub fn shutdown(&self) {
-        self.capture.stop();
-        if let Ok(mut slot) = self.running.lock() {
-            if let Some(mut running) = slot.take() {
-                running.audio_tx.take();
+        if let Ok(mut inner) = self.inner.lock() {
+            self.capture.stop();
+            inner.running.take();
+            if !inner.snapshot.phase.terminal() {
+                inner.snapshot.phase = Phase::Cancelled;
+                inner.snapshot.outcome = Some(Outcome::Cancelled);
+                inner.snapshot.revision += 1;
             }
         }
     }
 }
 
-impl Default for DictationState {
-    fn default() -> Self {
-        Self {
-            running: Arc::new(Mutex::new(None)),
-            capture: Arc::new(Capture::new()),
-            last: Arc::new(Mutex::new(String::new())),
-        }
-    }
+#[tauri::command]
+pub fn dictation_snapshot(state: State<'_, DictationState>) -> Result<Snapshot, String> {
+    state
+        .inner
+        .lock()
+        .map(|inner| inner.snapshot.clone())
+        .map_err(|_| "state poisoned".into())
 }
 
-/// Begin a dictation session with the given model.
-///
-/// The model is loaded before capture starts: a Nemotron checkpoint takes
-/// around three seconds to load, and paying that while the user is already
-/// talking would clip the start of the utterance.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AudioLevel<'a> {
+    session_id: &'a str,
+    sequence: u64,
+    level: f32,
+}
+
 #[tauri::command]
 pub async fn dictation_start(
     app: AppHandle,
     state: State<'_, DictationState>,
+    session_id: String,
+    mode: Mode,
     model_id: String,
     language: String,
     device: Option<String>,
-) -> Result<(), String> {
+) -> Result<Snapshot, String> {
+    let startup = Measurement::start("capture.ready");
+    let state = state.inner().clone();
+    state.update(&app, |inner| inner.begin(session_id.clone(), mode))?;
+    let result = start_capture(&app, &state, &session_id, model_id, language, device).await;
+    match result {
+        Ok(snapshot) => {
+            startup.finish();
+            Ok(snapshot)
+        }
+        Err(message) => {
+            state.fail(&app, &session_id, "start_failed", message.clone());
+            Err(message)
+        }
+    }
+}
+
+async fn start_capture(
+    app: &AppHandle,
+    state: &DictationState,
+    id: &str,
+    model_id: String,
+    language: String,
+    device: Option<String>,
+) -> Result<Snapshot, String> {
     let m = spec(&model_id)?;
-    if !is_installed(&app, m) {
+    if !is_installed(app, m) {
         return Err(format!("Model '{}' is not downloaded yet.", m.label));
     }
-    let dir = model_dir(&app, &model_id)?;
-    let state = state.inner().clone();
-
-    // Refuse rather than silently replacing a live session; two models resident
-    // at once is over a gigabyte.
-    if state
-        .running
-        .lock()
-        .map_err(|_| "state poisoned")?
-        .is_some()
-    {
-        return Err("dictation is already running".into());
-    }
-
-    let app_for_worker = app.clone();
+    let dir = model_dir(app, &model_id)?;
     let arch = m.arch;
     let decoder = tauri::async_runtime::spawn_blocking(move || {
+        let loading = Measurement::start("model.load");
         let decoder = if arch == Arch::Nemotron {
             let mut model = Nemotron::from_pretrained(&dir, None).map_err(|e| e.to_string())?;
             if model.mode() == NemotronMode::Multilingual {
@@ -193,184 +252,214 @@ pub async fn dictation_start(
                 language,
             }
         };
+        loading.finish();
         Ok::<_, String>(decoder)
     })
     .await
     .map_err(|e| format!("could not start dictation: {e}"))??;
 
-    let text = Arc::new(Mutex::new(String::new()));
-    let (audio_tx, audio_rx) = mpsc::channel::<Block>();
-
-    let worker_text = Arc::clone(&text);
-    let worker = std::thread::Builder::new()
-        .name("dictation-worker".into())
-        .spawn(move || {
-            let mut decoder = decoder;
-            let streams = decoder.streams();
-
-            // Ends when the sender is dropped, i.e. when the session stops.
-            while let Ok(block) = audio_rx.recv() {
-                match decoder.push(&block.samples) {
-                    Ok(Some(emitted)) => {
-                        if let Ok(mut t) = worker_text.lock() {
-                            t.push_str(&emitted);
+    state.update(app, |inner| {
+        inner.snapshot.matches(id)?;
+        if inner.snapshot.phase != Phase::Starting {
+            return Err("startup was cancelled".into());
+        }
+        let (audio_tx, audio_rx) = mpsc::channel::<Block>();
+        let text = Arc::new(Mutex::new(String::new()));
+        let worker_text = text.clone();
+        let worker_state = state.clone();
+        let worker_app = app.clone();
+        let worker_id = id.to_string();
+        let worker = std::thread::Builder::new()
+            .name("dictation-worker".into())
+            .spawn(move || {
+                let mut decoder = decoder;
+                let mut sequence = 0;
+                let mut last_audio = None::<std::time::Instant>;
+                let result = (|| -> Result<(), String> {
+                    while let Ok(block) = audio_rx.recv() {
+                        if !worker_state.live(&worker_id) {
+                            return Ok(());
+                        }
+                        if let Some(emitted) = decoder.push(&block.samples)? {
+                            let partial = {
+                                let mut text =
+                                    worker_text.lock().map_err(|_| "transcript poisoned")?;
+                                text.push_str(&emitted);
+                                text.clone()
+                            };
+                            let _ = worker_state.update(&worker_app, |inner| {
+                                inner.snapshot.matches(&worker_id)?;
+                                if inner.snapshot.phase == Phase::Listening
+                                    && inner.snapshot.partial_text != partial
+                                {
+                                    inner.snapshot.partial_text = partial;
+                                    inner.snapshot.revision += 1;
+                                }
+                                Ok(())
+                            });
+                        }
+                        let now = std::time::Instant::now();
+                        if last_audio
+                            .map(|at| now.duration_since(at).as_millis() >= 34)
+                            .unwrap_or(true)
+                        {
+                            sequence += 1;
+                            last_audio = Some(now);
+                            let _ = worker_app.emit(
+                                "dictation-audio-level",
+                                AudioLevel {
+                                    session_id: &worker_id,
+                                    sequence,
+                                    level: block.rms.clamp(0.0, 1.0),
+                                },
+                            );
                         }
                     }
-                    Ok(None) => {}
-                    Err(e) => {
-                        emit_hud(
-                            &app_for_worker,
-                            HudState {
-                                phase: "error",
-                                text: String::new(),
-                                level: 0.0,
-                                message: Some(e.to_string()),
-                            },
-                        );
-                        break;
+                    if !worker_state.live(&worker_id) {
+                        return Ok(());
                     }
-                }
-
-                // A buffered decoder has nothing to show yet; sending its empty
-                // string would blank the HUD on every block.
-                let snapshot = if streams {
-                    worker_text.lock().map(|t| t.clone()).unwrap_or_default()
-                } else {
-                    String::new()
-                };
-                emit_hud(
-                    &app_for_worker,
-                    HudState {
-                        phase: "listening",
-                        text: snapshot,
-                        level: block.rms,
-                        message: None,
-                    },
-                );
-            }
-
-            // The audio has ended. A buffered decoder does all its work here.
-            match decoder.finish() {
-                Ok(Some(text)) => {
-                    if let Ok(mut t) = worker_text.lock() {
-                        t.push_str(&text);
+                    if let Some(final_text) = decoder.finish()? {
+                        worker_text
+                            .lock()
+                            .map_err(|_| "transcript poisoned")?
+                            .push_str(&final_text);
                     }
+                    Ok(())
+                })();
+                if let Err(message) = &result {
+                    worker_state.fail(
+                        &worker_app,
+                        &worker_id,
+                        "transcription_failed",
+                        message.clone(),
+                    );
                 }
-                Ok(None) => {}
-                Err(e) => emit_hud(
-                    &app_for_worker,
-                    HudState {
-                        phase: "error",
-                        text: String::new(),
-                        level: 0.0,
-                        message: Some(e),
-                    },
-                ),
-            }
-        })
-        .map_err(|e| format!("could not spawn the dictation worker: {e}"))?;
-
-    // The sink runs on the audio thread: hand the block straight to the worker
-    // and return. A failed send means the session already ended.
-    let sink_tx = audio_tx.clone();
-    state.capture.start(
-        device,
-        Box::new(move |block| {
-            let _ = sink_tx.send(block);
-        }),
-    )?;
-
-    *state.running.lock().map_err(|_| "state poisoned")? = Some(Running {
-        audio_tx: Some(audio_tx),
-        text,
-        worker: Some(worker),
-    });
-
-    emit_hud(
-        &app,
-        HudState {
-            phase: "listening",
-            text: String::new(),
-            level: 0.0,
-            message: None,
-        },
-    );
-    Ok(())
+                result
+            })
+            .map_err(|e| format!("could not spawn dictation worker: {e}"))?;
+        let sink_tx = audio_tx.clone();
+        state.capture.start(
+            device,
+            Box::new(move |block| {
+                let _ = sink_tx.send(block);
+            }),
+        )?;
+        inner.running = Some(Running {
+            audio_tx: Some(audio_tx),
+            text,
+            worker,
+        });
+        inner.snapshot.phase = Phase::Listening;
+        inner.snapshot.revision += 1;
+        Ok(())
+    })
 }
 
-/// End the session and optionally insert the result at the cursor.
-///
-/// Returns the final text either way, so the caller can display it even when
-/// insertion was declined or unavailable.
 #[tauri::command]
 pub async fn dictation_stop(
     app: AppHandle,
     state: State<'_, DictationState>,
-    insert: bool,
-    method: InsertMethod,
+    session_id: String,
 ) -> Result<String, String> {
+    let finishing = Measurement::start("transcript.final");
     let state = state.inner().clone();
-    emit_hud(
-        &app,
-        HudState {
-            phase: "transcribing",
-            text: String::new(),
-            level: 0.0,
-            message: None,
-        },
-    );
-
-    let text = tauri::async_runtime::spawn_blocking(move || {
-        state.capture.stop();
-
-        let mut slot = state
-            .running
-            .lock()
-            .map_err(|_| "state poisoned".to_string())?;
-        let Some(mut running) = slot.take() else {
-            return Err("no dictation session is running".to_string());
-        };
-
-        // Dropping the sender ends the worker loop once it has drained the
-        // audio still queued — which is how the tail of the utterance gets
-        // transcribed rather than discarded.
-        running.audio_tx.take();
-        if let Some(worker) = running.worker.take() {
-            let _ = worker.join();
+    let mut running = None;
+    state.update(&app, |inner| {
+        inner.snapshot.matches(&session_id)?;
+        if inner.snapshot.phase != Phase::Listening {
+            return Err("session is not listening".into());
         }
-        let text = running.text.lock().map(|t| t.clone()).unwrap_or_default();
+        state.capture.stop();
+        running = inner.running.take();
+        inner.snapshot.phase = Phase::Transcribing;
+        inner.snapshot.revision += 1;
+        Ok(())
+    })?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let mut running = running.ok_or("no capture is running")?;
+        running.audio_tx.take();
+        running
+            .worker
+            .join()
+            .map_err(|_| "transcription worker panicked")??;
+        let text = running
+            .text
+            .lock()
+            .map_err(|_| "transcript poisoned")?
+            .trim()
+            .to_string();
         Ok::<_, String>(text)
     })
     .await
-    .map_err(|e| format!("could not stop dictation: {e}"))??;
-
-    let text = text.trim().to_string();
-    if !text.is_empty() {
-        if let Ok(mut last) = state.last.lock() {
-            *last = text.clone();
+    .map_err(|e| e.to_string())
+    .and_then(|result| result);
+    match result {
+        Ok(text) => {
+            state.update(&app, |inner| {
+                inner.snapshot.matches(&session_id)?;
+                if inner.snapshot.phase != Phase::Transcribing {
+                    return Err("session no longer transcribing".into());
+                }
+                inner.snapshot.final_text = Some(text.clone());
+                inner.snapshot.revision += 1;
+                Ok(())
+            })?;
+            finishing.finish();
+            Ok(text)
+        }
+        Err(message) => {
+            state.fail(&app, &session_id, "transcription_failed", message.clone());
+            Err(message)
         }
     }
-    if insert && !text.is_empty() {
-        insertion::detect()
-            .insert(&text, method)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
+}
 
-    emit_hud(
-        &app,
-        HudState {
-            phase: "inserted",
-            text: text.clone(),
-            level: 0.0,
-            message: if text.is_empty() {
-                Some("No speech detected".into())
-            } else {
-                None
-            },
-        },
-    );
-    Ok(text)
+// Temporary migration bridge: removed when finalization moves into the coordinator.
+#[tauri::command]
+pub fn dictation_prepare_result(
+    app: AppHandle,
+    state: State<'_, DictationState>,
+    session_id: String,
+    text: String,
+) -> Result<Snapshot, String> {
+    state.update(&app, |inner| {
+        inner.snapshot.matches(&session_id)?;
+        if inner.snapshot.final_text.is_none() {
+            return Err("transcription has not finished".into());
+        }
+        inner.snapshot.prepare(text.clone())?;
+        if !text.is_empty() {
+            inner.last = text;
+        }
+        Ok(())
+    })
+}
+#[tauri::command]
+pub fn dictation_report_insertion(
+    app: AppHandle,
+    state: State<'_, DictationState>,
+    session_id: String,
+    error: Option<SessionError>,
+) -> Result<Snapshot, String> {
+    state.update(&app, |inner| {
+        inner.snapshot.matches(&session_id)?;
+        inner.snapshot.insertion(error)?;
+        Ok(())
+    })
+}
+#[tauri::command]
+pub fn dictation_report_history(
+    app: AppHandle,
+    state: State<'_, DictationState>,
+    session_id: String,
+    status: HistoryStatus,
+    error: Option<SessionError>,
+) -> Result<Snapshot, String> {
+    state.update(&app, |inner| {
+        inner.snapshot.matches(&session_id)?;
+        inner.snapshot.history(status, error)?;
+        Ok(())
+    })
 }
 
 /// Microphone names for the settings picker.
@@ -380,13 +469,27 @@ pub fn audio_devices() -> Vec<String> {
 }
 
 #[tauri::command]
-pub fn microphone_test_start(app: AppHandle, state: State<'_, DictationState>, device: Option<String>) -> Result<(), String> {
-    if state.running.lock().map_err(|_| "state poisoned")?.is_some() {
+pub fn microphone_test_start(
+    app: AppHandle,
+    state: State<'_, DictationState>,
+    device: Option<String>,
+) -> Result<(), String> {
+    if !state
+        .inner
+        .lock()
+        .map_err(|_| "state poisoned")?
+        .snapshot
+        .phase
+        .terminal()
+    {
         return Err("stop dictation before testing the microphone".into());
     }
-    state.capture.start(device, Box::new(move |block| {
-        let _ = app.emit("microphone-test-level", block.rms);
-    }))
+    state.capture.start(
+        device,
+        Box::new(move |block| {
+            let _ = app.emit("microphone-test-level", block.rms);
+        }),
+    )
 }
 
 #[tauri::command]
@@ -396,16 +499,24 @@ pub fn microphone_test_stop(state: State<'_, DictationState>) {
 
 /// Discard a session without transcribing or inserting.
 #[tauri::command]
-pub fn dictation_cancel(state: State<'_, DictationState>) {
-    state.capture.stop();
-    if let Ok(mut slot) = state.running.lock() {
-        if let Some(mut running) = slot.take() {
-            // Drop the sender so the worker exits, but do not join: cancel is
-            // called from error paths where blocking the caller is unhelpful,
-            // and the worker will finish on its own.
-            running.audio_tx.take();
+pub fn dictation_cancel(
+    app: AppHandle,
+    state: State<'_, DictationState>,
+    session_id: String,
+) -> Result<Snapshot, String> {
+    state.update(&app, |inner| {
+        inner.snapshot.matches(&session_id)?;
+        if inner.snapshot.phase.terminal() {
+            return Ok(());
         }
-    }
+        state.capture.stop();
+        inner.running.take();
+        inner.snapshot.phase = Phase::Cancelled;
+        inner.snapshot.outcome = Some(Outcome::Cancelled);
+        inner.snapshot.partial_text.clear();
+        inner.snapshot.revision += 1;
+        Ok(())
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -419,7 +530,12 @@ pub fn insertion_capabilities() -> Capabilities {
 
 #[tauri::command]
 pub async fn insert_text(text: String, method: InsertMethod) -> Result<(), InsertError> {
-    insertion::detect().insert(&text, method).await
+    let timing = Measurement::start("insertion");
+    let result = insertion::detect().insert(&text, method).await;
+    if result.is_ok() {
+        timing.finish();
+    }
+    result
 }
 
 #[tauri::command]
@@ -505,4 +621,20 @@ pub async fn grant_input_access() -> Result<Option<()>, String> {
 #[tauri::command]
 pub fn input_access_script() -> String {
     String::new()
+}
+
+#[cfg(test)]
+mod session_identity_tests {
+    use super::*;
+
+    #[test]
+    fn an_old_start_cannot_replay_after_a_newer_session() {
+        let mut inner = SessionInner::default();
+        inner.begin("a".into(), Mode::Dictation).unwrap();
+        inner.snapshot.phase = Phase::Cancelled;
+        inner.begin("b".into(), Mode::Dictation).unwrap();
+        inner.snapshot.phase = Phase::Completed;
+        assert!(inner.begin("a".into(), Mode::Dictation).is_err());
+        assert_eq!(inner.snapshot.session_id.as_deref(), Some("b"));
+    }
 }

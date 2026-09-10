@@ -1,0 +1,33 @@
+[
+  {
+    "sessionId": null,
+    "revision": 0,
+    "mode": "dictation",
+    "phase": "idle",
+    "partialText": "",
+    "finalText": null,
+    "outcome": null,
+    "error": null,
+    "history": {
+      "status": "not-requested",
+      "error": null
+    }
+  },
+  {
+    "sessionId": "a",
+    "revision": 6,
+    "mode": "dictation",
+    "phase": "error",
+    "partialText": "",
+    "finalText": "hello",
+    "outcome": "insertion-failed",
+    "error": {
+      "code": "insertion_failed",
+      "message": "failed"
+    },
+    "history": {
+      "status": "saved",
+      "error": null
+    }
+  }
+]

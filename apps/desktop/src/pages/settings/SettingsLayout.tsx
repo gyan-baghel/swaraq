@@ -1,3 +1,4 @@
+import { useDiagnosticRender } from "../../lib/diagnostics";
 import {
   ArrowLeft,
   AudioLines,
@@ -22,6 +23,7 @@ const sections = [
 ] as const;
 
 export default function SettingsLayout() {
+  useDiagnosticRender("render.settings");
   const { reset } = useApp();
   const dialog = useAppDialog();
   const navigate = useNavigate();

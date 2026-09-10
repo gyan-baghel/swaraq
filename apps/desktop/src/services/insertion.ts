@@ -1,3 +1,8 @@
+import type {
+  SessionSnapshot,
+  SessionError,
+  HistoryStatus,
+} from "../types/dictation";
 import { invoke } from "@tauri-apps/api/core";
 
 /**
@@ -85,11 +90,43 @@ export const textInsertion: TextInsertionBackend = {
 // --- dictation session ------------------------------------------------------
 
 export function dictationStart(
+  sessionId: string,
+  mode: "dictation" | "scratchpad",
   model: string,
   language: string,
   device: string | null,
-): Promise<void> {
-  return invoke<void>("dictation_start", { modelId: model, language, device });
+): Promise<SessionSnapshot> {
+  return invoke("dictation_start", {
+    sessionId,
+    mode,
+    modelId: model,
+    language,
+    device,
+  });
+}
+export function dictationSnapshot(): Promise<SessionSnapshot> {
+  return invoke("dictation_snapshot");
+}
+
+// Migration-only adapters: React still formats/inserts/saves the final result.
+export function prepareResult(
+  sessionId: string,
+  text: string,
+): Promise<SessionSnapshot> {
+  return invoke("dictation_prepare_result", { sessionId, text });
+}
+export function reportInsertion(
+  sessionId: string,
+  error: SessionError | null,
+): Promise<SessionSnapshot> {
+  return invoke("dictation_report_insertion", { sessionId, error });
+}
+export function reportHistory(
+  sessionId: string,
+  status: HistoryStatus,
+  error: SessionError | null = null,
+): Promise<SessionSnapshot> {
+  return invoke("dictation_report_history", { sessionId, status, error });
 }
 
 /** Microphone names reported by the native audio backend. */
@@ -97,16 +134,12 @@ export function audioDevices(): Promise<string[]> {
   return invoke<string[]>("audio_devices");
 }
 
-/** Finish the utterance. Returns the final text whether or not it was inserted. */
-export function dictationStop(
-  insert: boolean,
-  method: InsertMethod,
-): Promise<string> {
-  return invoke<string>("dictation_stop", { insert, method });
+/** Stop transcription without claiming insertion success. */
+export function dictationStop(sessionId: string): Promise<string> {
+  return invoke("dictation_stop", { sessionId });
 }
-
-export function dictationCancel(): Promise<void> {
-  return invoke<void>("dictation_cancel");
+export function dictationCancel(sessionId: string): Promise<SessionSnapshot> {
+  return invoke("dictation_cancel", { sessionId });
 }
 
 export function setHoldKey(

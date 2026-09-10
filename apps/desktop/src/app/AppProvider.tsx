@@ -1,4 +1,3 @@
-import { listen } from "@tauri-apps/api/event";
 import {
   createContext,
   useCallback,
@@ -14,7 +13,6 @@ import { useSettings } from "../hooks/useSettings";
 import { setHoldKey } from "../services/insertion";
 import { listModels } from "../services/transcription";
 import type { AppSettings, ModelInfo } from "../types";
-import type { HudState } from "../windows/Hud";
 
 export type Appearance = "light" | "dark" | "system";
 
@@ -24,7 +22,6 @@ interface AppContextValue {
   dictation: ReturnType<typeof useDictation>;
   error: string | null;
   history: ReturnType<typeof useHistory>;
-  level: number;
   model: ModelInfo | undefined;
   models: ModelInfo[];
   ready: boolean;
@@ -41,9 +38,6 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
-  const [transcript, setTranscript] = useState("");
-  const [partial, setPartial] = useState("");
-  const [level, setLevel] = useState(0);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [appearance, setAppearance] = useState<Appearance>(
     () =>
@@ -106,50 +100,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
   }, [settings.holdKey]);
 
-  useEffect(() => {
-    const pending = listen<HudState>("dictation-state", (event) => {
-      setLevel(event.payload.level);
-      if (event.payload.phase === "listening") setPartial(event.payload.text);
-    });
-    return () => void pending.then((unlisten) => unlisten());
-  }, []);
-
   const toggleScratchpad = useCallback(async () => {
     setError(null);
-    if (!dictation.active) {
-      setPartial("");
-      await dictation.toggle({ insert: false, hud: false });
-      return;
-    }
-    await dictation.toggle();
-    setLevel(0);
+    await dictation.toggle({ insert: false, hud: false });
   }, [dictation]);
-
-  useEffect(() => {
-    if (!dictation.lastTranscript) return;
-    setTranscript(dictation.lastTranscript);
-    setPartial("");
-  }, [dictation.lastTranscript]);
-
-  useEffect(() => {
-    if (dictation.error) setError(dictation.error);
-  }, [dictation.error]);
 
   const value = useMemo<AppContextValue>(
     () => ({
       appearance,
       dark,
       dictation,
-      error,
+      error: error ?? dictation.error ?? history.error,
       history,
-      level,
       model,
       models,
       ready,
       refreshModels,
       reset,
       settings,
-      shown: partial || transcript,
+      shown: dictation.snapshot.partialText || dictation.lastTranscript,
       toggleScratchpad,
       update,
       updateAppearance,
@@ -160,16 +129,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dictation,
       error,
       history,
-      level,
       model,
       models,
-      partial,
       ready,
       refreshModels,
       reset,
       settings,
       toggleScratchpad,
-      transcript,
       update,
       updateAppearance,
     ],

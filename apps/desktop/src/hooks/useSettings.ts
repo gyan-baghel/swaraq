@@ -1,3 +1,4 @@
+import { diagnostics } from "../lib/diagnostics";
 import { useCallback, useEffect, useState } from "react";
 import { load } from "@tauri-apps/plugin-store";
 import { DEFAULT_SETTINGS, type AppSettings } from "../types";
@@ -89,7 +90,11 @@ export function useSettings() {
         defaults: { settings: DEFAULT_SETTINGS },
         autoSave: 150,
       })
-        .then((store) => store.set("settings", next))
+        .then((store) =>
+          diagnostics.measure("storage.settings", () =>
+            store.set("settings", next),
+          ),
+        )
         .catch(() => undefined);
       return next;
     });

@@ -1,3 +1,4 @@
+import { diagnostics } from "../lib/diagnostics";
 import { listen } from "@tauri-apps/api/event";
 import {
   currentMonitor,
@@ -10,8 +11,13 @@ import {
   dictationCancel,
   dictationStart,
   dictationStop,
+  prepareResult,
+  reportInsertion,
+  reportHistory,
   textInsertion,
 } from "../services/insertion";
+import { sessionStore, useSession } from "./useSession";
+import type { HistoryStatus, SessionSnapshot } from "../types/dictation";
 import type { AppSettings } from "../types";
 
 /** Distance from the bottom of the screen, in physical pixels. */
@@ -90,129 +96,287 @@ export function formatTranscript(text: string, settings: AppSettings): string {
 }
 export function useDictation(
   settings: AppSettings,
-  onTranscript?: (text: string) => void,
+  onTranscript?: (
+    text: string,
+    sessionId: string,
+    settings: AppSettings,
+  ) => Promise<"saved" | "not-requested">,
 ) {
-  const [active, setActive] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [lastTranscript, setLastTranscript] = useState("");
-
-  // Read inside callbacks that outlive a render, so the global hotkey never
-  // acts on a stale model or language.
+  const { snapshot, ready, error: subscriptionError } = useSession();
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [retained, setRetained] = useState("");
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const activeRef = useRef(false);
-  const busyRef = useRef(false);
+  const savedSettings = useRef(settings);
+  const idRef = useRef<string | null>(snapshot.sessionId);
+  const busy = useRef(false);
+  const starting = useRef(false);
+  const released = useRef(false);
+  const cancelled = useRef<string | null>(null);
   const optionsRef = useRef<DictationOptions>({ insert: true, hud: true });
-
-  const showHud = useCallback(async (visible: boolean) => {
-    const hud = await Window.getByLabel("hud");
-    if (!hud) return;
-    if (visible && settingsRef.current.showHud !== false) {
-      await positionHud(hud);
-      // The panel floats over whatever the user is working in and has nothing
-      // to click, so let the cursor straight through it. Without this it can
-      // swallow a click or interrupt a drag that happens to land on the pill.
-      await hud.setIgnoreCursorEvents(true).catch(() => undefined);
-      await hud.show();
-    } else {
-      await hud.hide();
-    }
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const windowQueue = useRef(Promise.resolve());
+  const mounted = useRef(true);
+  if (
+    !busy.current &&
+    snapshot.sessionId &&
+    idRef.current !== snapshot.sessionId
+  ) {
+    idRef.current = snapshot.sessionId;
+    optionsRef.current = {
+      insert: snapshot.mode === "dictation",
+      hud: snapshot.mode === "dictation",
+    };
+  }
+  const accept = useCallback(
+    (value: SessionSnapshot) => sessionStore.accept(value),
+    [],
+  );
+  const message = (cause: unknown) =>
+    cause instanceof Error ? cause.message : String(cause);
+  const clearTimer = useCallback(() => {
+    clearTimeout(hideTimer.current);
+    hideTimer.current = undefined;
   }, []);
 
-  const start = useCallback(
-    async (options: DictationOptions) => {
-      const { model, language, microphoneId } = settingsRef.current;
-      optionsRef.current = options;
-      setError(null);
-      await dictationStart(
-        model,
-        language,
-        microphoneId === "default" ? null : microphoneId,
-      );
-      activeRef.current = true;
-      setActive(true);
-      if (options.hud !== false) await showHud(true);
+  // Each new operation is ordered after the old one. Identity is checked again
+  // after obtaining the native window, so a slow lookup cannot hide a new HUD.
+  const showHud = useCallback((visible: boolean, id: string) => {
+    const operation = windowQueue.current.then(async () => {
+      if (!mounted.current || idRef.current !== id) return;
+      const hud = await Window.getByLabel("hud");
+      if (!hud || !mounted.current || idRef.current !== id) return;
+      if (visible && settingsRef.current.showHud) {
+        await positionHud(hud);
+        await hud.setIgnoreCursorEvents(true).catch(() => undefined);
+        if (idRef.current === id && cancelled.current !== id) await hud.show();
+      } else {
+        await hud.hide();
+      }
+    });
+    windowQueue.current = operation.catch(() => undefined);
+    return operation;
+  }, []);
+  const dismiss = useCallback(
+    (id: string) => {
+      clearTimer();
+      if (optionsRef.current.hud !== false)
+        hideTimer.current = setTimeout(() => {
+          void showHud(false, id).catch((cause) =>
+            setLocalError(message(cause)),
+          );
+        }, 900);
     },
-    [showHud],
+    [clearTimer, showHud],
   );
 
   const stop = useCallback(async () => {
-    activeRef.current = false;
-    setActive(false);
-    const options = optionsRef.current;
-    try {
-      const raw = await dictationStop(false, settingsRef.current.insertMethod);
-      const text = formatTranscript(raw, settingsRef.current);
-      if (options.insert !== false && text)
-        await textInsertion.insert(text, settingsRef.current.insertMethod);
-      setLastTranscript(text);
-      onTranscript?.(text);
-      return text;
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      setError(message);
-      throw cause;
-    } finally {
-      if (options.hud !== false) {
-        // Leave the result on screen briefly rather than snapping away.
-        setTimeout(() => void showHud(false), 900);
+    const id = idRef.current;
+    if (!id) return;
+    const selected = savedSettings.current;
+    const raw = await diagnostics.measure("session.stop", () =>
+      dictationStop(id),
+    );
+    if (cancelled.current === id) return;
+    const text = formatTranscript(raw, selected);
+    setRetained(text); // Survives a failed acknowledgement or insertion.
+    accept(await prepareResult(id, text));
+    if (cancelled.current === id) return;
+    let acknowledgementError: unknown;
+    if (optionsRef.current.insert !== false && text) {
+      let error = null;
+      try {
+        await diagnostics.measure("insertion", () =>
+          textInsertion.insert(text, selected.insertMethod),
+        );
+      } catch (cause) {
+        error = { code: "insertion_failed", message: message(cause) };
+        setLocalError(error.message);
+      }
+      // Cancellation cannot undo keystrokes already handed to the OS.
+      if (cancelled.current === id) {
+        dismiss(id);
+        return;
+      }
+      // An acknowledgement failure must never replay an insertion.
+      try {
+        accept(await reportInsertion(id, error));
+      } catch (cause) {
+        acknowledgementError = cause;
       }
     }
-  }, [onTranscript, showHud]);
+    if (text && onTranscript && settingsRef.current.historyEnabled) {
+      // Saving the transcript must not depend on a successful status report.
+      try {
+        accept(await reportHistory(id, "pending"));
+      } catch (cause) {
+        setLocalError(message(cause));
+      }
+      let status: HistoryStatus;
+      let historyError = null;
+      try {
+        status = await onTranscript(text, id, selected);
+      } catch (cause) {
+        status = "failed";
+        historyError = { code: "history_save_failed", message: message(cause) };
+        setLocalError(historyError.message);
+      }
+      try {
+        accept(await reportHistory(id, status, historyError));
+      } catch (cause) {
+        setLocalError(message(cause));
+      }
+    }
+    dismiss(id);
+    if (acknowledgementError) throw acknowledgementError;
+  }, [accept, dismiss, onTranscript]);
 
-  /**
-   * Run one session transition, with the guard and recovery both paths need.
-   *
-   * The busy flag matters more with a held key than it did with a toggle: key
-   * repeat and fast tapping can both deliver a second event while the first
-   * transition is still in flight.
-   */
+  const start = useCallback(
+    async (options: DictationOptions) => {
+      clearTimer();
+      setLocalError(null);
+      setRetained("");
+      const id = crypto.randomUUID();
+      idRef.current = id;
+      optionsRef.current = options;
+      savedSettings.current = settingsRef.current;
+      starting.current = true;
+      released.current = false;
+      cancelled.current = null;
+      const { model, language, microphoneId } = savedSettings.current;
+      try {
+        accept(
+          await diagnostics.measure("session.start", () =>
+            dictationStart(
+              id,
+              options.insert === false ? "scratchpad" : "dictation",
+              model,
+              language,
+              microphoneId === "default" ? null : microphoneId,
+            ),
+          ),
+        );
+        if (cancelled.current === id) {
+          accept(await dictationCancel(id));
+          return;
+        }
+        if (options.hud !== false) await showHud(true, id);
+        if (released.current) await stop();
+      } finally {
+        starting.current = false;
+      }
+    },
+    [accept, clearTimer, showHud, stop],
+  );
+
   const run = useCallback(
-    async (action: () => Promise<unknown>) => {
-      if (busyRef.current) return;
-      busyRef.current = true;
+    async (action: () => Promise<void>) => {
+      if (busy.current || !sessionStore.get().ready) return;
+      busy.current = true;
       try {
         await action();
       } catch (cause) {
-        const message = cause instanceof Error ? cause.message : String(cause);
-        setError(message);
-        activeRef.current = false;
-        setActive(false);
-        await dictationCancel().catch(() => undefined);
-        await showHud(false);
+        if (idRef.current && cancelled.current === idRef.current) return;
+        setLocalError(message(cause));
+        const id = idRef.current;
+        // Backend errors already stop capture and retain their error phase.
+        if (id) {
+          const current = sessionStore.get().snapshot;
+          if (
+            ["starting", "listening", "transcribing"].includes(current.phase)
+          ) {
+            try {
+              accept(await dictationCancel(id));
+            } catch {
+              /* Keep original error. */
+            }
+          }
+          dismiss(id);
+        }
       } finally {
-        busyRef.current = false;
+        busy.current = false;
       }
     },
-    [showHud],
+    [accept, dismiss],
   );
 
-  /** Click-toggle for the in-app button; the hotkey uses press/release. */
   const toggle = useCallback(
     (options: DictationOptions = { insert: true, hud: true }) =>
-      run(() => (activeRef.current ? stop() : start(options))),
+      run(() =>
+        sessionStore.get().snapshot.phase === "listening"
+          ? stop()
+          : start(options),
+      ),
     [run, start, stop],
   );
+  const cancel = useCallback(async () => {
+    const id = idRef.current;
+    if (!id) return;
+    cancelled.current = id;
+    clearTimer();
+    try {
+      accept(await dictationCancel(id));
+    } catch (cause) {
+      setLocalError(message(cause));
+    }
+    await showHud(false, id).catch((cause) => setLocalError(message(cause)));
+  }, [accept, clearTimer, showHud]);
 
-  // Hold-to-talk. Rust watches the keyboard directly and reports the hold key
-  // going down and up as separate events, so the utterance ends when the user
-  // lets go rather than when a silence timer guesses they have finished.
   useEffect(() => {
+    if (!ready) return;
     const pressed = listen("dictation-press", () => {
-      if (!activeRef.current && !busyRef.current) {
+      const phase = sessionStore.get().snapshot.phase;
+      if (["idle", "completed", "cancelled", "error"].includes(phase)) {
         void run(() => start({ insert: true, hud: true }));
       }
     });
-    const released = listen("dictation-release", () => {
-      if (activeRef.current && !busyRef.current) {
-        void run(stop);
+    const release = listen("dictation-release", () => {
+      if (starting.current) {
+        released.current = true;
+        return;
       }
+      if (sessionStore.get().snapshot.phase === "listening") void run(stop);
     });
     return () => {
-      void pressed.then((unlisten) => unlisten());
-      void released.then((unlisten) => unlisten());
+      void pressed.then((off) => off());
+      void release.then((off) => off());
     };
-  }, [run, start, stop]);
+  }, [ready, run, start, stop]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimer();
+    };
+  }, [clearTimer]);
 
-  return { active, error, lastTranscript, toggle };
+  // A decoder can fail asynchronously without a stop command returning to this
+  // hook. Terminal snapshots still need to dismiss the passive indicator.
+  useEffect(() => {
+    if (snapshot.sessionId && ["completed", "error"].includes(snapshot.phase)) {
+      dismiss(snapshot.sessionId);
+    }
+  }, [snapshot.phase, snapshot.sessionId, dismiss]);
+
+  return {
+    snapshot,
+    ready,
+    active: snapshot.phase === "listening",
+    error:
+      [
+        ...new Set(
+          [
+            localError,
+            snapshot.error?.message,
+            snapshot.history.error?.message,
+            subscriptionError,
+          ].filter(Boolean),
+        ),
+      ].join("; ") || null,
+    lastTranscript: retained || snapshot.finalText || "",
+    toggle,
+    cancel,
+  };
 }

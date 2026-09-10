@@ -5,3 +5,8 @@ models/
 .DS_Store
 *.local
 Handy/
+
+# Special Markdown Files
+PENDING.md
+TODO.md
+docs/*

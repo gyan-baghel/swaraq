@@ -1,3 +1,4 @@
+import { diagnostics } from "../lib/diagnostics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { load } from "@tauri-apps/plugin-store";
 import type { AppSettings, HistoryEntry } from "../types";
@@ -16,75 +17,114 @@ export function pruneHistory(
 
 export function useHistory(settings: AppSettings) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const entriesRef = useRef<HistoryEntry[]>([]);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const initialized = useRef<Promise<void>>(Promise.resolve());
+  const mounted = useRef(true);
+  const publish = useCallback((next: HistoryEntry[]) => {
+    entriesRef.current = next;
+    if (mounted.current) setEntries(next);
+  }, []);
 
   useEffect(() => {
+    mounted.current = true;
     let active = true;
-    load(STORE_PATH, { defaults: { entries: [] }, autoSave: 150 })
+    initialized.current = load(STORE_PATH, {
+      defaults: { entries: [] },
+      autoSave: false,
+    })
       .then((store) => store.get<HistoryEntry[]>("entries"))
       .then((saved) => {
-        if (!active || !Array.isArray(saved)) return;
-        const clean = pruneHistory(
-          saved.filter(
-            (entry) =>
-              entry &&
-              typeof entry.text === "string" &&
-              typeof entry.createdAt === "string",
+        if (!active) return;
+        if (saved !== undefined && !Array.isArray(saved))
+          throw new Error("History could not be read");
+        publish(
+          pruneHistory(
+            (saved ?? []).filter(
+              (entry) =>
+                entry &&
+                typeof entry.text === "string" &&
+                typeof entry.createdAt === "string",
+            ),
+            settingsRef.current.historyRetentionDays,
           ),
-          settingsRef.current.historyRetentionDays,
         );
-        setEntries(clean);
-      })
-      .catch(() => undefined);
+      });
+    void initialized.current.catch((cause) => {
+      if (active) setError(String(cause));
+    });
     return () => {
       active = false;
+      mounted.current = false;
     };
-  }, []);
+  }, [publish]);
 
-  const persist = useCallback((next: HistoryEntry[]) => {
-    setEntries(next);
-    void load(STORE_PATH, { defaults: { entries: [] }, autoSave: 150 })
-      .then((store) => store.set("entries", next))
-      .catch(() => undefined);
-  }, []);
+  const mutate = useCallback(
+    (change: (current: HistoryEntry[]) => HistoryEntry[] | null) => {
+      const operation = queue.current.then(async () => {
+        await initialized.current;
+        const next = change(entriesRef.current);
+        if (next === null) return "not-requested" as const;
+        publish(next);
+        await diagnostics.measure("storage.history", async () => {
+          const store = await load(STORE_PATH, {
+            defaults: { entries: [] },
+            autoSave: false,
+          });
+          await store.set("entries", next);
+          await store.save();
+        });
+        if (mounted.current) setError(null);
+        return "saved" as const;
+      });
+      queue.current = operation.catch((cause) => {
+        if (mounted.current) setError(String(cause));
+      });
+      return operation;
+    },
+    [publish],
+  );
 
-  const add = useCallback((text: string) => {
-    const current = settingsRef.current;
-    if (!current.historyEnabled || !text.trim()) return;
-    setEntries((existing) => {
-      const next = pruneHistory(
-        [
-          {
-            id: crypto.randomUUID(),
-            text,
-            createdAt: new Date().toISOString(),
-            modelId: current.model,
-            language: current.language,
-          },
-          ...existing,
-        ],
-        current.historyRetentionDays,
-      );
-      void load(STORE_PATH, { defaults: { entries: [] }, autoSave: 150 })
-        .then((store) => store.set("entries", next))
-        .catch(() => undefined);
-      return next;
-    });
-  }, []);
-
-  // Updates functionally rather than through `persist` so the callback can stay
-  // stable without closing over a stale `entries`, exactly as `add` does.
-  const remove = useCallback((id: string) => {
-    setEntries((existing) => {
-      const next = existing.filter((entry) => entry.id !== id);
-      void load(STORE_PATH, { defaults: { entries: [] }, autoSave: 150 })
-        .then((store) => store.set("entries", next))
-        .catch(() => undefined);
-      return next;
-    });
-  }, []);
-
-  const clear = useCallback(() => persist([]), [persist]);
-  return { entries, add, remove, clear };
+  const add = useCallback(
+    (
+      text: string,
+      sessionId: string = crypto.randomUUID(),
+      selected = settingsRef.current,
+    ) =>
+      mutate((existing) => {
+        const current = settingsRef.current;
+        if (!current.historyEnabled || !text.trim()) return null;
+        return pruneHistory(
+          [
+            {
+              id: sessionId,
+              text,
+              createdAt:
+                existing.find((entry) => entry.id === sessionId)?.createdAt ??
+                new Date().toISOString(),
+              modelId: selected.model,
+              language: selected.language,
+            },
+            ...existing.filter((entry) => entry.id !== sessionId),
+          ],
+          current.historyRetentionDays,
+        );
+      }),
+    [mutate],
+  );
+  const remove = useCallback(
+    (id: string) => {
+      void mutate((existing) =>
+        existing.filter((entry) => entry.id !== id),
+      ).catch(() => undefined);
+    },
+    [mutate],
+  );
+  const clear = useCallback(() => {
+    void mutate(() => []).catch(() => undefined);
+  }, [mutate]);
+  return { entries, error, add, remove, clear };
 }

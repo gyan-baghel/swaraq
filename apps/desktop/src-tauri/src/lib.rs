@@ -1,5 +1,7 @@
 pub mod audio;
 mod dictation;
+mod diagnostics;
+mod session;
 pub mod hotkey;
 pub mod insertion;
 mod transcribe;
@@ -98,6 +100,10 @@ fn make_non_activating(hud: &tauri::WebviewWindow) {
     let _ = hud.set_focusable(false);
     match hud.gtk_window() {
         Ok(window) => {
+            if crate::diagnostics::enabled() {
+                use gtk::prelude::{ObjectExt, WidgetExt};
+                eprintln!("swaraq-diagnostics backend={}", window.display().type_().name());
+            }
             window.set_accept_focus(false);
             window.set_focus_on_map(false);
             window.set_type_hint(gtk::gdk::WindowTypeHint::Utility);
@@ -192,6 +198,10 @@ pub fn run() {
             transcribe::unload_model,
             transcribe::transcribe,
             dictation::dictation_start,
+            dictation::dictation_snapshot,
+            dictation::dictation_prepare_result,
+            dictation::dictation_report_insertion,
+            dictation::dictation_report_history,
             dictation::audio_devices,
             dictation::microphone_test_start,
             dictation::microphone_test_stop,
