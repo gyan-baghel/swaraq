@@ -101,9 +101,16 @@ export function useDictation(
     text: string,
     sessionId: string,
     settings: AppSettings,
+    outcome?: import("../types").HistoryEntry["outcome"],
   ) => Promise<"saved" | "not-requested">,
+  settingsReady = true,
 ) {
-  const { snapshot, ready, error: subscriptionError } = useSession();
+  const {
+    snapshot,
+    ready: sessionReady,
+    error: subscriptionError,
+  } = useSession();
+  const ready = sessionReady && settingsReady;
   const [localError, setLocalError] = useState<string | null>(null);
   const [retained, setRetained] = useState("");
   const settingsRef = useRef(settings);
@@ -186,6 +193,8 @@ export function useDictation(
     accept(await prepareResult(id, text));
     if (cancelled.current === id) return;
     let acknowledgementError: unknown;
+    let outcome: import("../types").HistoryEntry["outcome"] =
+      "scratchpad-ready";
     if (optionsRef.current.insert !== false && text) {
       let error = null;
       try {
@@ -196,6 +205,7 @@ export function useDictation(
         error = { code: "insertion_failed", message: message(cause) };
         setLocalError(error.message);
       }
+      outcome = error ? "insertion-failed" : "inserted";
       // Cancellation cannot undo keystrokes already handed to the OS.
       if (cancelled.current === id) {
         dismiss(id);
@@ -208,7 +218,7 @@ export function useDictation(
         acknowledgementError = cause;
       }
     }
-    if (text && onTranscript && settingsRef.current.historyEnabled) {
+    if (text && onTranscript) {
       // Saving the transcript must not depend on a successful status report.
       try {
         accept(await reportHistory(id, "pending"));
@@ -218,11 +228,11 @@ export function useDictation(
       let status: HistoryStatus;
       let historyError = null;
       try {
-        status = await onTranscript(text, id, selected);
+        status = await onTranscript(text, id, selected, outcome);
       } catch (cause) {
         status = "failed";
         historyError = { code: "history_save_failed", message: message(cause) };
-        setLocalError(historyError.message);
+        // The history adapter owns the recoverable error and clears it on save retry.
       }
       try {
         accept(await reportHistory(id, status, historyError));
@@ -236,6 +246,7 @@ export function useDictation(
 
   const start = useCallback(
     async (options: DictationOptions) => {
+      if (!settingsReady) throw new Error("Settings are not ready");
       clearTimer();
       setLocalError(null);
       setRetained("");
@@ -269,7 +280,7 @@ export function useDictation(
         starting.current = false;
       }
     },
-    [accept, clearTimer, showHud, stop],
+    [accept, clearTimer, showHud, stop, settingsReady],
   );
 
   const run = useCallback(

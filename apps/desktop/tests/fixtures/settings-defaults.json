@@ -1,0 +1,14 @@
+{
+  "model": "nemotron-en-int8",
+  "language": "auto",
+  "microphoneId": "default",
+  "confirmDiscard": true,
+  "showHud": true,
+  "historyEnabled": false,
+  "insertMethod": "type",
+  "outputFormatting": "verbatim",
+  "customVocabulary": [],
+  "holdKey": "right-ctrl",
+  "historyRetentionDays": 30,
+  "appearance": "system"
+}

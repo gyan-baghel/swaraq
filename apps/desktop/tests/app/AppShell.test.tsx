@@ -3,7 +3,10 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import AppShell from "../../src/app/AppShell";
 
-vi.mock("../../src/app/AppProvider", () => ({ useApp: () => ({ dark: false }) }));
+vi.mock("../../src/app/AppProvider", () => ({
+  useApp: () => ({ dark: false }),
+}));
+vi.mock("../../src/components/StorageStatus", () => ({ default: () => null }));
 vi.mock("../../src/components/TitleBar", () => ({
   default: () => <header data-testid="title-bar">Title bar</header>,
 }));

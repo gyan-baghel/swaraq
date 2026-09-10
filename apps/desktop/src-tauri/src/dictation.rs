@@ -204,6 +204,9 @@ pub async fn dictation_start(
     language: String,
     device: Option<String>,
 ) -> Result<Snapshot, String> {
+    crate::storage::run(app.clone(), |data| data.settings.require_ready())
+        .await
+        .map_err(|e| e.message)?;
     let startup = Measurement::start("capture.ready");
     let state = state.inner().clone();
     state.update(&app, |inner| inner.begin(session_id.clone(), mode))?;

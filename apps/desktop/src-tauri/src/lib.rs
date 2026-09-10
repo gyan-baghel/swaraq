@@ -1,9 +1,12 @@
 pub mod audio;
 mod dictation;
 mod diagnostics;
-mod session;
+mod history;
 pub mod hotkey;
 pub mod insertion;
+mod session;
+mod settings;
+mod storage;
 mod transcribe;
 mod tray;
 
@@ -158,6 +161,8 @@ pub fn run() {
             let tray_available = tray::install(app.handle());
             app.manage(TrayAvailable(tray_available));
 
+            app.manage(storage::Storage::new(app.path().app_data_dir()?));
+            storage::initialize(app.handle().clone());
             start_hold_to_talk(app.handle().clone());
             Ok(())
         })
@@ -191,7 +196,16 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             transcribe::list_models,
-            hotkey::set_hold_key,
+            settings::settings_snapshot,
+            settings::settings_update,
+            settings::settings_reset,
+            settings::settings_retry,
+            settings::settings_import_appearance,
+            history::history_snapshot,
+            history::history_upsert,
+            history::history_update_outcome,
+            history::history_delete,
+            history::history_retry,
             transcribe::model_languages,
             transcribe::download_model,
             transcribe::delete_model,

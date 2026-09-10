@@ -19,7 +19,6 @@ import {
   useConfirmed,
 } from "../../components/SettingsControls";
 import { Select, SelectItem } from "../../components/ui/select";
-import { sanitizeSettings } from "../../hooks/useSettings";
 
 export default function PrivacyPage() {
   const { history, settings, update } = useApp();
@@ -29,7 +28,16 @@ export default function PrivacyPage() {
   const importSettings = async () => {
     try {
       const parsed = JSON.parse(await readText()) as { settings?: unknown };
-      update(sanitizeSettings(parsed.settings));
+      if (
+        !parsed.settings ||
+        typeof parsed.settings !== "object" ||
+        Array.isArray(parsed.settings)
+      )
+        throw new Error("Settings must be an object");
+      if (!(await update(parsed.settings)))
+        throw new Error(
+          "Settings could not be saved or applied; check the storage status and retry",
+        );
       markImported();
     } catch (cause) {
       await dialog.alert({

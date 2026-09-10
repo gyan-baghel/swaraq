@@ -87,12 +87,6 @@ export function audioDevices(): Promise<string[]> {
   return invoke<string[]>("audio_devices");
 }
 
-export function setHoldKey(
-  key: "right-ctrl" | "right-alt" | "caps-lock",
-): Promise<void> {
-  return invoke<void>("set_hold_key", { key });
-}
-
 export function microphoneTestStart(device: string | null): Promise<void> {
   return invoke<void>("microphone_test_start", { device });
 }

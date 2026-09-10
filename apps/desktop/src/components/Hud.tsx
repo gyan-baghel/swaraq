@@ -1,6 +1,7 @@
 import { useSession, useAudioLevel } from "../hooks/useSession";
 import { useDiagnosticRender } from "../lib/diagnostics";
-import { useEffect, useState } from "react";
+import { useSettings } from "../hooks/useSettings";
+import { useAppearance } from "../hooks/useAppearance";
 
 /** Passive dictation indicator. Rust owns the shared session snapshot. */
 const BARS = 20;
@@ -17,31 +18,12 @@ const TINT = {
   error: "bg-danger",
 } as const;
 
-function resolveDark() {
-  const stored = localStorage.getItem("swaraq-appearance");
-  if (stored === "dark") return true;
-  if (stored === "light") return false;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
-
 export default function Hud() {
   useDiagnosticRender("render.hud");
   const { snapshot: state } = useSession();
   const level = useAudioLevel();
-  const [dark, setDark] = useState(resolveDark);
-  useEffect(() => {
-    setDark(resolveDark());
-  }, [state.revision]);
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const sync = () => setDark(resolveDark());
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
+  const { settings } = useSettings();
+  const dark = useAppearance(settings.appearance);
 
   const listening = state.phase === "listening";
   const working = ["starting", "transcribing", "inserting"].includes(

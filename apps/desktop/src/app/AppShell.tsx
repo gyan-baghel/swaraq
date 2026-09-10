@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AppDialogProvider } from "../components/AppDialog";
+import StorageStatus from "../components/StorageStatus";
 import TitleBar from "../components/TitleBar";
 import { useApp } from "./AppProvider";
 
@@ -22,6 +23,7 @@ export default function AppShell() {
           onOpenHistory={() => navigate("/history")}
           onOpenSettings={() => navigate("/settings/general")}
         />
+        <StorageStatus />
         <div className="min-h-0 flex-1 overflow-hidden">
           <Outlet />
         </div>

@@ -4748,6 +4748,7 @@ dependencies = [
  "accessibility-ng",
  "arboard",
  "async-trait",
+ "chrono",
  "core-foundation 0.10.1",
  "cpal",
  "enigo",

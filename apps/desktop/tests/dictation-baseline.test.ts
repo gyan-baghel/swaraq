@@ -78,7 +78,7 @@ const flush = async () => {
 const enabledSettings = { ...DEFAULT_SETTINGS, historyEnabled: true };
 async function mount(
   settings = enabledSettings,
-  history = vi.fn(async () => "saved" as const),
+  history = vi.fn(async (): Promise<"saved" | "not-requested"> => "saved"),
 ) {
   const hook = renderHook(() => useDictation(settings, history));
   await act(flush);
@@ -184,6 +184,7 @@ describe("Phase 1 session finalization (native operations controlled)", () => {
       "hello world",
       expect.any(String),
       expect.any(Object),
+      "inserted",
     );
     expect(result.current.lastTranscript).toBe("hello world");
     expect(result.current.error).toContain("acknowledgement failed");
@@ -203,6 +204,7 @@ describe("Phase 1 session finalization (native operations controlled)", () => {
       "Hello world.",
       expect.any(String),
       expect.any(Object),
+      "inserted",
     );
     expect(result.current.lastTranscript).toBe("Hello world.");
     expect(result.current.snapshot.outcome).toBe("inserted");
@@ -278,10 +280,13 @@ describe("Phase 1 session finalization (native operations controlled)", () => {
     expect(result.current.lastTranscript).toBe("hello world");
   });
   it("does not save history when disabled", async () => {
-    const { result, history } = await mount(DEFAULT_SETTINGS);
+    const { result, history } = await mount(
+      DEFAULT_SETTINGS,
+      vi.fn(async () => "not-requested" as const),
+    );
     await act(() => result.current.toggle());
     await act(() => result.current.toggle());
-    expect(history).not.toHaveBeenCalled();
+    expect(history).toHaveBeenCalledOnce();
     expect(result.current.snapshot.history.status).toBe("not-requested");
   });
   it("waits for insertion before announcing success", async () => {
@@ -330,4 +335,19 @@ describe("Phase 1 session finalization (native operations controlled)", () => {
     expect(result.current.error).toBeNull();
     expect(native.insert).not.toHaveBeenCalled();
   });
+});
+
+it("does not start dictation before settings are loaded", async () => {
+  const { result, rerender } = renderHook(
+    ({ ready }) => useDictation(DEFAULT_SETTINGS, undefined, ready),
+    { initialProps: { ready: false } },
+  );
+  await act(flush);
+  expect(result.current.ready).toBe(false);
+  await act(() => result.current.toggle());
+  expect(native.start).not.toHaveBeenCalled();
+  rerender({ ready: true });
+  await act(flush);
+  await act(() => result.current.toggle());
+  expect(native.start).toHaveBeenCalledOnce();
 });

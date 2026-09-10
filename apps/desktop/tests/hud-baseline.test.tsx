@@ -10,6 +10,30 @@ vi.mock("../src/hooks/useSession", async () => {
   };
 });
 
+const backend = vi.hoisted(() => ({
+  callback: null as ((value: unknown) => void) | null,
+}));
+vi.mock("../src/services/settings", async () => {
+  const { DEFAULT_SETTINGS } = await import("../src/types");
+  return {
+    settingsTransport: {
+      snapshot: async () => ({
+        value: { ...DEFAULT_SETTINGS, appearance: "light" },
+        revision: 1,
+        ready: true,
+        persistence: "saved",
+        error: null,
+        warnings: [],
+      }),
+      subscribe: async (callback: typeof backend.callback) => {
+        backend.callback = callback;
+        return () => {
+          backend.callback = null;
+        };
+      },
+    },
+  };
+});
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("swaraq-appearance", "light");
@@ -29,22 +53,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Remove .fails when the shared appearance subscription is implemented.
-it.fails(
-  "updates an idle HUD after another window changes appearance",
-  async () => {
-    render(<Hud />);
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-    await act(async () => {
-      localStorage.setItem("swaraq-appearance", "dark");
-      window.dispatchEvent(
-        new StorageEvent("storage", {
-          key: "swaraq-appearance",
-          oldValue: "light",
-          newValue: "dark",
-        }),
-      );
+it("updates an idle HUD after another window changes appearance", async () => {
+  render(<Hud />);
+  expect(document.documentElement.classList.contains("dark")).toBe(false);
+  await act(async () => {
+    const { DEFAULT_SETTINGS } = await import("../src/types");
+    backend.callback?.({
+      value: { ...DEFAULT_SETTINGS, appearance: "dark" },
+      revision: 2,
+      ready: true,
+      persistence: "saved",
+      error: null,
+      warnings: [],
     });
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-  },
-);
+  });
+  expect(document.documentElement.classList.contains("dark")).toBe(true);
+});

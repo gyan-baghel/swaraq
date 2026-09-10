@@ -10,11 +10,11 @@ import {
 import { useDictation } from "../hooks/useDictation";
 import { useHistory } from "../hooks/useHistory";
 import { useSettings } from "../hooks/useSettings";
-import { setHoldKey } from "../services/insertion";
+import { useAppearance } from "../hooks/useAppearance";
+import type { Appearance } from "../services/settings";
+export type { Appearance } from "../services/settings";
 import { listModels } from "../services/transcription";
 import type { AppSettings, ModelInfo } from "../types";
-
-export type Appearance = "light" | "dark" | "system";
 
 interface AppContextValue {
   appearance: Appearance;
@@ -30,7 +30,8 @@ interface AppContextValue {
   settings: AppSettings;
   shown: string;
   toggleScratchpad: () => Promise<void>;
-  update: (patch: Partial<AppSettings>) => void;
+  update: (patch: Partial<AppSettings>) => Promise<boolean>;
+  storage: ReturnType<typeof useSettings>;
   updateAppearance: (appearance: Appearance) => void;
 }
 
@@ -39,39 +40,32 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
-  const [appearance, setAppearance] = useState<Appearance>(
-    () =>
-      (localStorage.getItem("swaraq-appearance") as Appearance | null) ??
-      "system",
-  );
-  const [systemDark, setSystemDark] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  const { settings, update, reset, ready } = useSettings();
+  const storage = useSettings();
+  const { settings, update, reset, ready, migrateAppearance } = storage;
+  const appearance = settings.appearance;
+  const dark = useAppearance(appearance);
   const history = useHistory(settings);
-  const dictation = useDictation(settings, history.add);
+  const dictation = useDictation(settings, history.add, ready);
 
   const model = models.find((item) => item.id === settings.model);
-  const dark = appearance === "dark" || (appearance === "system" && systemDark);
-
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const sync = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
+    if (!ready) return;
+    try {
+      const value = localStorage.getItem("swaraq-appearance");
+      void migrateAppearance(
+        value === "dark" || value === "light" ? value : "system",
+      );
+    } catch {
+      /* Browser storage may be unavailable; backend defaults remain active. */
+    }
+  }, [ready, migrateAppearance]);
 
-  // The shell div carries `dark` for the component tree; the root element needs
-  // it too so the page background behind the app — and `color-scheme`, which
-  // native selects and scrollbars follow — matches the theme.
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-
-  const updateAppearance = useCallback((value: Appearance) => {
-    setAppearance(value);
-    localStorage.setItem("swaraq-appearance", value);
-  }, []);
+  const updateAppearance = useCallback(
+    (value: Appearance) => {
+      void update({ appearance: value });
+    },
+    [update],
+  );
 
   const refreshModels = useCallback(async () => {
     try {
@@ -85,21 +79,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void refreshModels();
   }, [refreshModels]);
 
-  useEffect(() => {
-    if (!ready || models.length === 0) return;
-    if (models.some((item) => item.id === settings.model)) return;
-    const fallback = models.find((item) => item.isDefault) ?? models[0];
-    update({ model: fallback.id });
-  }, [models, ready, settings.model, update]);
-
-  useEffect(() => {
-    void setHoldKey(settings.holdKey).catch((cause) =>
-      setError(
-        `Could not restore the hold-to-talk key: ${cause instanceof Error ? cause.message : String(cause)}`,
-      ),
-    );
-  }, [settings.holdKey]);
-
   const toggleScratchpad = useCallback(async () => {
     setError(null);
     await dictation.toggle({ insert: false, hud: false });
@@ -110,7 +89,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       appearance,
       dark,
       dictation,
-      error: error ?? dictation.error ?? history.error,
+      error: error ?? dictation.error ?? storage.error ?? history.error,
+      storage,
       history,
       model,
       models,
@@ -135,6 +115,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshModels,
       reset,
       settings,
+      storage,
       toggleScratchpad,
       update,
       updateAppearance,

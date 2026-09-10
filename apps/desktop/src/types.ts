@@ -39,6 +39,13 @@ export interface VocabularyEntry {
 }
 
 export interface HistoryEntry {
+  outcome?:
+    | "inserted"
+    | "insertion-failed"
+    | "scratchpad-ready"
+    | "cancelled"
+    | "no-speech"
+    | null;
   id: string;
   text: string;
   createdAt: string;

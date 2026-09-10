@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeSettings } from "../src/hooks/useSettings";
 import { formatBytes } from "../src/services/transcription";
+import settingsDefaults from "./fixtures/settings-defaults.json";
 import { DEFAULT_SETTINGS } from "../src/types";
 
 // Audio capture, resampling and endpointing moved into Rust, so their tests
@@ -8,6 +9,11 @@ import { DEFAULT_SETTINGS } from "../src/types";
 // and the presentation helpers.
 
 describe("default application settings", () => {
+  it("matches the backend default contract", () => {
+    expect({ ...DEFAULT_SETTINGS, appearance: "system" }).toEqual(
+      settingsDefaults,
+    );
+  });
   it("starts with a practical local transcription configuration", () => {
     expect(DEFAULT_SETTINGS).toMatchObject({
       model: "nemotron-en-int8",
