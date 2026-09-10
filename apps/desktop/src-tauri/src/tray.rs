@@ -72,6 +72,20 @@ pub fn shutdown(app: &AppHandle) {
     crate::insertion::uinput::release_device();
 }
 
+static EXIT_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static EXIT_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn exit_ready() -> bool { EXIT_READY.load(std::sync::atomic::Ordering::SeqCst) }
+/// Join dictation workers without blocking the desktop event loop.
+pub fn quit(app: &AppHandle) {
+    if EXIT_REQUESTED.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        shutdown(&app);
+        EXIT_READY.store(true, std::sync::atomic::Ordering::SeqCst);
+        app.exit(0);
+    });
+}
+
 /// Build the tray icon. Returns false when the desktop has no tray to put it in.
 pub fn install(app: &AppHandle) -> bool {
     let Ok(menu) = build_menu(app) else {
@@ -88,8 +102,7 @@ pub fn install(app: &AppHandle) -> bool {
             "show" => show_main(app),
             "copy" => copy_last_transcript(app),
             "quit" => {
-                shutdown(app);
-                app.exit(0);
+                quit(app);
             }
             _ => {}
         })

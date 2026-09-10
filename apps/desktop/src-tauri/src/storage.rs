@@ -223,6 +223,8 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 pub struct Data {
     pub settings: Store,
     pub history: Store,
+    pub privacy_generation: u64,
+    pub deleted_sessions: std::collections::HashSet<String>,
 }
 #[derive(Clone)]
 pub struct Storage(pub Arc<Mutex<Data>>, Arc<tokio::sync::Mutex<()>>);
@@ -230,6 +232,8 @@ impl Storage {
     pub fn new(directory: PathBuf) -> Self {
         Self(
             Arc::new(Mutex::new(Data {
+                privacy_generation: 0,
+                deleted_sessions: Default::default(),
                 settings: Store::new(
                     directory.join("settings.json"),
                     "settings",
@@ -272,6 +276,7 @@ pub async fn run<R: Send + 'static>(
         let _ = app.emit("settings-changed", settings);
     }
     if let Some(history) = history {
+        crate::dictation::history_changed(&app, &history);
         let _ = app.emit("history-changed", history);
     }
     result
@@ -606,5 +611,31 @@ mod tests {
         crate::history::prune(&mut data, chrono::Utc::now());
         assert_eq!(data.history.snapshot.revision, revision);
         assert_eq!(data.history.snapshot.value.as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn disabling_then_reenabling_history_invalidates_active_session_writes() {
+        let dir = Directory::new();
+        let mut data = dir.data();
+        crate::settings::update(&mut data, json!({"historyEnabled":true})).unwrap();
+        let token = data.privacy_generation;
+        crate::settings::update(&mut data, json!({"historyEnabled":false})).unwrap();
+        crate::settings::update(&mut data, json!({"historyEnabled":true})).unwrap();
+        crate::history::session_upsert(&mut data, token, &mut entry("late")).unwrap();
+        assert_eq!(data.history.snapshot.value, json!([]));
+    }
+    #[test]
+    fn clearing_or_deleting_history_cannot_be_undone_by_late_session_completion() {
+        let dir = Directory::new();
+        let mut data = dir.data();
+        data.settings.snapshot.value["historyEnabled"] = json!(true);
+        let token = data.privacy_generation;
+        crate::history::session_upsert(&mut data, token, &mut entry("a")).unwrap();
+        crate::history::delete(&mut data, Some("a".into())).unwrap();
+        crate::history::session_upsert(&mut data, token, &mut entry("a")).unwrap();
+        assert_eq!(data.history.snapshot.value, json!([]));
+        crate::history::session_upsert(&mut data, token, &mut entry("b")).unwrap();
+        crate::history::delete(&mut data, None).unwrap();
+        crate::history::session_upsert(&mut data, token, &mut entry("c")).unwrap();
+        assert_eq!(data.history.snapshot.value, json!([]));
     }
 }

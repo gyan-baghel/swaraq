@@ -8,9 +8,7 @@ export type DiagnosticMetric =
   | "render.settings"
   | "event.audio"
   | "event.hud"
-  | "event.main"
-  | "storage.settings"
-  | "storage.history";
+  | "event.main";
 
 type TimingMetric = "session.start" | "session.stop" | "insertion";
 
@@ -23,11 +21,10 @@ export function createDiagnostics(enabled: boolean) {
     count,
     snapshot: () => ({ ...counters }),
     async measure<T>(
-      metric: TimingMetric | "storage.settings" | "storage.history",
+      metric: TimingMetric,
       operation: () => Promise<T>,
     ): Promise<T> {
       if (!enabled) return operation();
-      if (metric.startsWith("storage.")) count(metric as DiagnosticMetric);
       const start = performance.now();
       let ok = false;
       try {

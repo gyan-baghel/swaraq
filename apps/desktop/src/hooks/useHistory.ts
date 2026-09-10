@@ -8,17 +8,6 @@ import {
 } from "../services/history";
 import { useStorage } from "./useStorage";
 
-/** Legacy baseline helper; runtime retention is owned by Rust. */
-export function pruneHistory(
-  entries: HistoryEntry[],
-  retention: AppSettings["historyRetentionDays"],
-  now = Date.now(),
-) {
-  if (retention === null) return entries;
-  const cutoff = now - retention * 86_400_000;
-  return entries.filter((entry) => Date.parse(entry.createdAt) >= cutoff);
-}
-
 export function useHistory(settings: AppSettings) {
   const state = useStorage(historyTransport, []);
   const { perform, snapshot } = state;

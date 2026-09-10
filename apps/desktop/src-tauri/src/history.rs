@@ -186,6 +186,11 @@ pub async fn history_delete(
 }
 pub(crate) fn delete(data: &mut Data, id: Option<String>) -> Result<Snapshot, StorageError> {
     data.history.require_ready()?;
+    if let Some(id) = &id {
+        data.deleted_sessions.insert(id.clone());
+    } else {
+        data.privacy_generation += 1;
+    }
     data.history
         .snapshot
         .value
@@ -220,4 +225,21 @@ pub async fn history_retry(
         Ok(data.history.snapshot.clone())
     })
     .await
+}
+
+/// A session privacy token is captured before recording. Never recreate data
+/// cleared/deleted/disabled while that session was active.
+pub(crate) fn session_upsert(
+    data: &mut Data,
+    generation: u64,
+    entry: &mut Value,
+) -> Result<Snapshot, StorageError> {
+    if generation != data.privacy_generation
+        || entry["id"]
+            .as_str()
+            .is_some_and(|id| data.deleted_sessions.contains(id))
+    {
+        return Ok(data.history.snapshot.clone());
+    }
+    upsert(data, entry)
 }

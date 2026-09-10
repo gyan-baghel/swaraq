@@ -26,8 +26,12 @@ pub struct Block {
 pub type Sink = Box<dyn FnMut(Block) + Send>;
 
 enum Command {
-    Start { device: Option<String>, sink: Sink },
-    Stop,
+    Start {
+        device: Option<String>,
+        sink: Sink,
+        reply: Sender<Result<(), String>>,
+    },
+    Stop(Sender<()>),
     Shutdown,
 }
 
@@ -49,13 +53,24 @@ impl Capture {
 
     /// Begin capturing. `device` is a device name; `None` uses the default.
     pub fn start(&self, device: Option<String>, sink: Sink) -> Result<(), String> {
+        let (reply, result) = mpsc::channel();
         self.tx
-            .send(Command::Start { device, sink })
-            .map_err(|_| "audio capture thread is gone".to_string())
+            .send(Command::Start {
+                device,
+                sink,
+                reply,
+            })
+            .map_err(|_| "audio capture thread is gone".to_string())?;
+        result
+            .recv()
+            .map_err(|_| "audio capture startup was interrupted".to_string())?
     }
 
     pub fn stop(&self) {
-        let _ = self.tx.send(Command::Stop);
+        let (reply, done) = mpsc::channel();
+        if self.tx.send(Command::Stop(reply)).is_ok() {
+            let _ = done.recv();
+        }
     }
 }
 
@@ -132,19 +147,29 @@ fn run(rx: Receiver<Command>) {
 
     while let Ok(command) = rx.recv() {
         match command {
-            Command::Start { device, sink } => {
+            Command::Start {
+                device,
+                sink,
+                reply,
+            } => {
                 if let Some(previous) = active.take() {
                     previous.finish();
                 }
                 match open(device, sink) {
-                    Ok(started) => active = Some(started),
-                    Err(e) => eprintln!("swaraq: could not start capture: {e}"),
+                    Ok(started) => {
+                        active = Some(started);
+                        let _ = reply.send(Ok(()));
+                    }
+                    Err(e) => {
+                        let _ = reply.send(Err(e));
+                    }
                 }
             }
-            Command::Stop => {
+            Command::Stop(reply) => {
                 if let Some(current) = active.take() {
                     current.finish();
                 }
+                let _ = reply.send(());
             }
             Command::Shutdown => break,
         }

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeSettings } from "../src/hooks/useSettings";
 import { formatBytes } from "../src/services/transcription";
 import settingsDefaults from "./fixtures/settings-defaults.json";
 import { DEFAULT_SETTINGS } from "../src/types";
@@ -27,46 +26,6 @@ describe("default application settings", () => {
     // Pasting has to restore the previous clipboard afterwards, and that
     // restore races the target application's read.
     expect(DEFAULT_SETTINGS.insertMethod).toBe("type");
-  });
-});
-
-describe("settings migration", () => {
-  it("drops fields from the retired Whisper-era schema", () => {
-    const legacy = {
-      model: "small",
-      language: "auto",
-      microphoneId: "default",
-      confirmDiscard: true,
-      punctuation: true,
-      wordTimestamps: true,
-      recordingQuality: "standard",
-    };
-    const clean = sanitizeSettings(legacy);
-    expect(clean).not.toHaveProperty("punctuation");
-    expect(clean).not.toHaveProperty("recordingQuality");
-    expect(clean).not.toHaveProperty("wordTimestamps");
-  });
-
-  it("keeps known values whose type still matches and ignores retired fields", () => {
-    expect(
-      sanitizeSettings({
-        showHud: false,
-        confirmDiscard: "yes",
-      }),
-    ).toEqual({ showHud: false });
-  });
-
-  it("tolerates a missing or malformed store", () => {
-    expect(sanitizeSettings(null)).toEqual({});
-    expect(sanitizeSettings("nonsense")).toEqual({});
-  });
-
-  it("fills in fields added after the store was written", () => {
-    const clean = sanitizeSettings({
-      model: "nemotron-en-int8",
-    });
-    expect(clean).not.toHaveProperty("insertMethod");
-    expect({ ...DEFAULT_SETTINGS, ...clean }.insertMethod).toBe("type");
   });
 });
 

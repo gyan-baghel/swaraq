@@ -13,6 +13,15 @@ export interface SessionError {
 }
 export type HistoryStatus = "not-requested" | "pending" | "saved" | "failed";
 export interface SessionSnapshot {
+  requestedDelivery: "final-on-stop" | "live-phrases";
+  appliedDelivery: "final-on-stop" | "live-phrases";
+  delivery: {
+    emittedChars: number;
+    uncertain: boolean;
+    active: boolean;
+    sequence: number;
+    retryCountdown: boolean;
+  };
   sessionId: string | null;
   revision: number;
   mode: "dictation" | "scratchpad";
@@ -35,6 +44,15 @@ export interface AudioLevel {
   level: number;
 }
 export const IDLE_SESSION: SessionSnapshot = {
+  requestedDelivery: "final-on-stop",
+  appliedDelivery: "final-on-stop",
+  delivery: {
+    emittedChars: 0,
+    uncertain: false,
+    active: false,
+    sequence: 0,
+    retryCountdown: false,
+  },
   sessionId: null,
   revision: 0,
   mode: "dictation",

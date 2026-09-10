@@ -11,6 +11,15 @@
     "history": {
       "status": "not-requested",
       "error": null
+    },
+    "requestedDelivery": "final-on-stop",
+    "appliedDelivery": "final-on-stop",
+    "delivery": {
+      "emittedChars": 0,
+      "uncertain": false,
+      "active": false,
+      "sequence": 0,
+      "retryCountdown": false
     }
   },
   {
@@ -28,6 +37,15 @@
     "history": {
       "status": "saved",
       "error": null
+    },
+    "requestedDelivery": "final-on-stop",
+    "appliedDelivery": "final-on-stop",
+    "delivery": {
+      "emittedChars": 0,
+      "uncertain": false,
+      "active": false,
+      "sequence": 0,
+      "retryCountdown": false
     }
   }
 ]

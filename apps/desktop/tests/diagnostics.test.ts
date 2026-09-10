@@ -8,7 +8,7 @@ describe("opt-in diagnostics", () => {
     const log = vi.spyOn(console, "debug").mockImplementation(() => {});
     const d = createDiagnostics(false);
     d.count("event.hud");
-    expect(await d.measure("storage.history", async () => "private text")).toBe(
+    expect(await d.measure("session.stop", async () => "private text")).toBe(
       "private text",
     );
     expect(d.snapshot()).toEqual({});
@@ -20,10 +20,10 @@ describe("opt-in diagnostics", () => {
     const d = createDiagnostics(true);
     d.count("event.hud");
     d.count("event.hud");
-    expect(await d.measure("storage.history", async () => "private text")).toBe(
+    expect(await d.measure("session.stop", async () => "private text")).toBe(
       "private text",
     );
-    expect(d.snapshot()).toEqual({ "event.hud": 2, "storage.history": 1 });
+    expect(d.snapshot()).toEqual({ "event.hud": 2 });
     expect(JSON.stringify(log.mock.calls)).not.toContain("private text");
     const snapshot = d.snapshot();
     snapshot["event.hud"] = 100;

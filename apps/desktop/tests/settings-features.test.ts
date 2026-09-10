@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatTranscript } from "../src/hooks/useDictation";
+import { formatTranscript } from "./legacy-format";
 import { groupByDay } from "../src/pages/HistoryPage";
-import { pruneHistory } from "../src/hooks/useHistory";
 import { DEFAULT_SETTINGS, type HistoryEntry } from "../src/types";
 
 describe("transcript formatting", () => {
@@ -36,27 +35,6 @@ describe("transcript formatting", () => {
   });
 });
 
-describe("history retention", () => {
-  const entry = (id: string, createdAt: string): HistoryEntry => ({
-    id,
-    createdAt,
-    text: id,
-    modelId: "model",
-    language: "auto",
-  });
-  it("prunes expired entries and keeps forever when retention is null", () => {
-    const now = Date.parse("2026-08-17T00:00:00Z");
-    const entries = [
-      entry("recent", "2026-08-16T00:00:00Z"),
-      entry("old", "2026-07-01T00:00:00Z"),
-    ];
-    expect(pruneHistory(entries, 30, now).map((item) => item.id)).toEqual([
-      "recent",
-    ]);
-    expect(pruneHistory(entries, null, now)).toEqual(entries);
-  });
-});
-
 describe("history grouping", () => {
   const at = (id: string, createdAt: string): HistoryEntry => ({
     id,
@@ -84,11 +62,9 @@ describe("history grouping", () => {
       now,
     );
 
-    expect(groups.map((group) => group.entries.map((entry) => entry.id))).toEqual([
-      ["a", "b"],
-      ["c"],
-      ["d"],
-    ]);
+    expect(
+      groups.map((group) => group.entries.map((entry) => entry.id)),
+    ).toEqual([["a", "b"], ["c"], ["d"]]);
     expect(groups[0].label).toBe("Today");
     expect(groups[1].label).toBe("Yesterday");
     expect(groups[2].label).not.toMatch(/Today|Yesterday/);

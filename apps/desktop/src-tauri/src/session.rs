@@ -74,6 +74,9 @@ pub struct Snapshot {
     pub outcome: Option<Outcome>,
     pub error: Option<SessionError>,
     pub history: HistoryState,
+    pub requested_delivery: String,
+    pub applied_delivery: String,
+    pub delivery: crate::dictation::delivery::Delivery,
 }
 impl Default for Snapshot {
     fn default() -> Self {
@@ -86,6 +89,9 @@ impl Default for Snapshot {
             final_text: None,
             outcome: None,
             error: None,
+            requested_delivery: "final-on-stop".into(),
+            applied_delivery: "final-on-stop".into(),
+            delivery: Default::default(),
             history: HistoryState {
                 status: HistoryStatus::NotRequested,
                 error: None,
@@ -117,6 +123,7 @@ impl Snapshot {
         };
         Ok(())
     }
+    #[cfg(test)]
     pub fn prepare(&mut self, text: String) -> Result<bool, String> {
         if self.phase != Phase::Transcribing {
             if self.final_text.as_ref() == Some(&text)
@@ -140,6 +147,7 @@ impl Snapshot {
         self.revision += 1;
         Ok(true)
     }
+    #[cfg(test)]
     pub fn insertion(&mut self, error: Option<SessionError>) -> Result<bool, String> {
         let outcome = if error.is_some() {
             Outcome::InsertionFailed
@@ -162,6 +170,7 @@ impl Snapshot {
         self.revision += 1;
         Ok(true)
     }
+    #[cfg(test)]
     pub fn history(
         &mut self,
         status: HistoryStatus,

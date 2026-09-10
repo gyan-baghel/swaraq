@@ -10,5 +10,6 @@
   "customVocabulary": [],
   "holdKey": "right-ctrl",
   "historyRetentionDays": 30,
-  "appearance": "system"
+  "appearance": "system",
+  "deliveryMode": "final-on-stop"
 }

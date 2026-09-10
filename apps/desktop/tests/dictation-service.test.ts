@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import { listen, type Event } from "@tauri-apps/api/event";
 import {
+  dictationStart,
+  dictationStop,
+  dictationCopy,
   onDictationState,
   onDictationAudioLevel,
-  onDictationPress,
-  onDictationRelease,
 } from "../src/services/dictation";
 import { IDLE_SESSION } from "../src/types/dictation";
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 beforeEach(() => vi.resetAllMocks());
@@ -22,12 +25,6 @@ const subscriptions = [
     subscribe: onDictationAudioLevel,
     event: "dictation-audio-level",
     payload: { sessionId: "session-1", sequence: 2, level: 0.4 },
-  },
-  { subscribe: onDictationPress, event: "dictation-press", payload: undefined },
-  {
-    subscribe: onDictationRelease,
-    event: "dictation-release",
-    payload: undefined,
   },
 ];
 
@@ -62,4 +59,22 @@ describe("dictation event transport", () => {
       expect(callback).not.toHaveBeenCalled();
     },
   );
+});
+
+it("uses the backend-owned start/stop contract and explicit copy command", async () => {
+  vi.mocked(invoke).mockResolvedValue(IDLE_SESSION);
+  expect(await dictationStart("session-1", "dictation")).toBe(IDLE_SESSION);
+  expect(invoke).toHaveBeenLastCalledWith("dictation_start", {
+    sessionId: "session-1",
+    mode: "dictation",
+  });
+  expect(await dictationStop("session-1")).toBe(IDLE_SESSION);
+  expect(invoke).toHaveBeenLastCalledWith("dictation_stop", {
+    sessionId: "session-1",
+  });
+  await dictationCopy("session-1", true);
+  expect(invoke).toHaveBeenLastCalledWith("dictation_copy", {
+    sessionId: "session-1",
+    remaining: true,
+  });
 });

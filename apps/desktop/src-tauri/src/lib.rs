@@ -11,7 +11,7 @@ mod transcribe;
 mod tray;
 
 use dictation::DictationState;
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 use transcribe::ModelCache;
 use tray::{CloseAction, TrayAvailable};
 
@@ -22,12 +22,10 @@ use tray::{CloseAction, TrayAvailable};
 /// timer guesses that they finished.
 #[cfg(target_os = "linux")]
 fn start_hold_to_talk(app: tauri::AppHandle) {
-    hotkey::listen(move |event| {
-        let name = match event {
-            hotkey::HotkeyEvent::Pressed => "dictation-press",
-            hotkey::HotkeyEvent::Released => "dictation-release",
-        };
-        let _ = app.emit(name, ());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    hotkey::listen(move |event| { let _ = tx.send(matches!(event, hotkey::HotkeyEvent::Pressed)); });
+    tauri::async_runtime::spawn(async move {
+        while let Some(pressed) = rx.recv().await { dictation::shortcut(app.clone(), pressed).await; }
     });
 }
 
@@ -138,7 +136,6 @@ pub fn run() {
             tray::show_main(app);
         }))
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         // Launch at login is opt-in from Settings; registering the plugin does
         // not enable it.
@@ -188,8 +185,8 @@ pub fn run() {
                         // the hidden HUD window keeps Tauri's window map
                         // non-empty, so ExitRequested would never fire and the
                         // process would linger invisibly.
-                        tray::shutdown(app);
-                        app.exit(0);
+                        api.prevent_close();
+                        tray::quit(app);
                     }
                 }
             }
@@ -213,9 +210,9 @@ pub fn run() {
             transcribe::transcribe,
             dictation::dictation_start,
             dictation::dictation_snapshot,
-            dictation::dictation_prepare_result,
-            dictation::dictation_report_insertion,
-            dictation::dictation_report_history,
+            dictation::dictation_copy,
+            dictation::dictation_retry_insertion,
+            dictation::dictation_live_capability,
             dictation::audio_devices,
             dictation::microphone_test_start,
             dictation::microphone_test_stop,
@@ -231,6 +228,11 @@ pub fn run() {
             dictation::autostart_enabled,
             dictation::set_autostart,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                if !tray::exit_ready() { api.prevent_exit(); tray::quit(app); }
+            }
+        });
 }

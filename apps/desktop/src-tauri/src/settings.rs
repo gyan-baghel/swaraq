@@ -6,13 +6,14 @@ pub fn defaults() -> Value {
         "model": "nemotron-en-int8", "language": "auto", "microphoneId": "default",
         "confirmDiscard": true, "showHud": true, "historyEnabled": false,
         "insertMethod": "type", "outputFormatting": "verbatim", "customVocabulary": [],
-        "holdKey": "right-ctrl", "historyRetentionDays": 30, "appearance": "system"
+        "holdKey": "right-ctrl", "historyRetentionDays": 30, "appearance": "system", "deliveryMode": "final-on-stop"
     })
 }
 fn valid(key: &str, value: &Value) -> bool {
     match key {
         "model" | "language" | "microphoneId" => value.as_str().is_some_and(|s| !s.is_empty()),
         "confirmDiscard" | "showHud" | "historyEnabled" => value.is_boolean(),
+        "deliveryMode" => matches!(value.as_str(), Some("final-on-stop" | "live-phrases")),
         "insertMethod" => matches!(value.as_str(), Some("paste" | "type")),
         "outputFormatting" => matches!(value.as_str(), Some("verbatim" | "sentence")),
         "holdKey" => matches!(
@@ -125,6 +126,8 @@ pub(crate) fn update(data: &mut Data, patch: Value) -> Result<Snapshot, StorageE
     }
     let (next, warnings) = normalize(next, true)?;
     let apply_key = next["holdKey"] != store.snapshot.value["holdKey"];
+    let disable_history =
+        store.snapshot.value["historyEnabled"] == true && next["historyEnabled"] == false;
     store.snapshot.value = next;
     store.snapshot.warnings = warnings;
     if patch.contains_key("appearance") {
@@ -134,6 +137,9 @@ pub(crate) fn update(data: &mut Data, patch: Value) -> Result<Snapshot, StorageE
         apply(store);
     }
     store.save();
+    if disable_history {
+        data.privacy_generation += 1;
+    }
     crate::history::prune(data, chrono::Utc::now());
     Ok(data.settings.snapshot.clone())
 }
@@ -220,5 +226,35 @@ mod tests {
             serde_json::from_str(include_str!("../../tests/fixtures/settings-defaults.json"))
                 .unwrap();
         assert_eq!(defaults(), expected);
+    }
+    #[test]
+    fn legacy_settings_fill_missing_fields_and_preserve_unknown_fields() {
+        let (value, warnings) = normalize(
+            json!({"model":"small", "punctuation":true, "showHud":false}),
+            false,
+        )
+        .unwrap();
+        assert_eq!(value["model"], defaults()["model"]);
+        assert_eq!(value["insertMethod"], defaults()["insertMethod"]);
+        assert_eq!(
+            value["historyRetentionDays"],
+            defaults()["historyRetentionDays"]
+        );
+        assert_eq!(value["punctuation"], true);
+        assert_eq!(value["showHud"], false);
+        assert!(!warnings.is_empty());
+        assert!(normalize(Value::Null, false).is_err());
+        assert!(normalize(json!("malformed"), false).is_err());
+    }
+
+    #[test]
+    fn migration_keeps_valid_vocabulary_but_new_invalid_patches_are_rejected() {
+        let good = json!({"id":"a", "source":"swar aq", "replacement":"Swaraq"});
+        let input =
+            json!({"customVocabulary":[good, {"id":"b", "source":" ", "replacement":"bad"}, null]});
+        let (value, warnings) = normalize(input.clone(), false).unwrap();
+        assert_eq!(value["customVocabulary"], json!([good]));
+        assert!(!warnings.is_empty());
+        assert!(normalize(input, true).is_err());
     }
 }

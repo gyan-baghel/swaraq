@@ -35,8 +35,6 @@ vi.mock("../src/services/settings", async () => {
   };
 });
 beforeEach(() => {
-  localStorage.clear();
-  localStorage.setItem("swaraq-appearance", "light");
   vi.stubGlobal(
     "matchMedia",
     vi.fn(() => ({
@@ -48,7 +46,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  localStorage.clear();
   document.documentElement.classList.remove("dark");
   vi.unstubAllGlobals();
 });

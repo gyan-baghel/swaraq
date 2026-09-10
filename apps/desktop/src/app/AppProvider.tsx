@@ -45,7 +45,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const appearance = settings.appearance;
   const dark = useAppearance(appearance);
   const history = useHistory(settings);
-  const dictation = useDictation(settings, history.add, ready);
+  const dictation = useDictation(ready);
 
   const model = models.find((item) => item.id === settings.model);
   useEffect(() => {
@@ -98,7 +98,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshModels,
       reset,
       settings,
-      shown: dictation.snapshot.partialText || dictation.lastTranscript,
+      shown: [dictation.lastTranscript, dictation.snapshot.partialText]
+        .filter(Boolean)
+        .join(" "),
       toggleScratchpad,
       update,
       updateAppearance,

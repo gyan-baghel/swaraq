@@ -397,3 +397,173 @@ mod tests {
         assert!(!layout_is_supported(""));
     }
 }
+
+/// Coordinator delivery: cancellation boundaries and conservative event receipts.
+/// Unlike the generic insertion command, this never silently copies a fragment.
+pub(crate) fn type_controlled(
+    text: &str,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> crate::dictation::delivery::Receipt {
+    use crate::dictation::delivery::Receipt;
+    if !super::setup::detect_layout()
+        .as_deref()
+        .is_some_and(layout_is_supported)
+        || !can_type(text)
+    {
+        return Receipt::failed(
+            "This text or keyboard layout cannot be typed; use Copy text instead",
+        );
+    }
+    let mut slot = match device_slot().lock() {
+        Ok(slot) => slot,
+        Err(_) => return Receipt::failed("Input device unavailable"),
+    };
+    if slot.is_none() {
+        match build_device() {
+            Ok(device) => *slot = Some(device),
+            Err(e) => return Receipt::failed(e),
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let device = slot.as_mut().unwrap();
+    let receipt = type_events(
+        text,
+        cancel,
+        |code, pressed| {
+            device
+                .emit(&[*KeyEvent::new(code, i32::from(pressed))])
+                .map_err(|e| e.to_string())
+        },
+        || std::thread::sleep(KEY_DELAY),
+    );
+    // Destroy a failed virtual device as a final safeguard against stuck keys.
+    if receipt.error.is_some() {
+        slot.take();
+    }
+    receipt
+}
+
+fn type_events(
+    text: &str,
+    cancel: &std::sync::atomic::AtomicBool,
+    mut send: impl FnMut(KeyCode, bool) -> Result<(), String>,
+    mut delay: impl FnMut(),
+) -> crate::dictation::delivery::Receipt {
+    use crate::dictation::delivery::Receipt;
+    use std::sync::atomic::Ordering;
+    let mut receipt = Receipt::default();
+    let mut shift = false;
+    let mut held = None;
+    let mut attempted = false;
+    let result = (|| -> Result<(), String> {
+        for c in text.chars() {
+            if cancel.load(Ordering::SeqCst) {
+                return Err("Insertion cancelled".into());
+            }
+            let (code, needs_shift) = key_for(c).ok_or("Unmappable character")?;
+            if shift != needs_shift {
+                // Retain cleanup obligation even if a shift transition fails.
+                if needs_shift {
+                    shift = true;
+                }
+                send(KeyCode::KEY_LEFTSHIFT, needs_shift)?;
+                shift = needs_shift;
+            }
+            held = Some(code);
+            attempted = true;
+            send(code, true)?;
+            send(code, false)?;
+            held = None;
+            attempted = false;
+            receipt.emitted += 1;
+            delay();
+        }
+        Ok(())
+    })();
+    if let Err(e) = result {
+        receipt.error = Some(e);
+        receipt.uncertain = attempted;
+    }
+    if let Some(code) = held {
+        if let Err(e) = send(code, false) {
+            receipt.error = Some(e);
+            receipt.uncertain = true;
+        }
+    }
+    if shift {
+        if let Err(e) = send(KeyCode::KEY_LEFTSHIFT, false) {
+            receipt.error = Some(e);
+            receipt.uncertain = true;
+        }
+    }
+    receipt
+}
+
+#[cfg(test)]
+mod delivery_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    #[test]
+    fn cancellation_keeps_known_prefix_and_releases_modifiers() {
+        let cancel = AtomicBool::new(false);
+        let mut events = vec![];
+        let receipt = type_events(
+            "AB",
+            &cancel,
+            |key, down| {
+                events.push((key, down));
+                Ok(())
+            },
+            || cancel.store(true, Ordering::SeqCst),
+        );
+        assert_eq!(receipt.emitted, 1);
+        assert!(!receipt.uncertain);
+        assert!(receipt.error.is_some());
+        assert_eq!(events.last(), Some(&(KeyCode::KEY_LEFTSHIFT, false)));
+        assert!(!events.contains(&(KeyCode::KEY_B, true)));
+    }
+    #[test]
+    fn failed_key_up_is_uncertain_and_cleanup_is_attempted() {
+        let mut calls = 0;
+        let mut events = vec![];
+        let receipt = type_events(
+            "ab",
+            &AtomicBool::new(false),
+            |key, down| {
+                calls += 1;
+                events.push((key, down));
+                if calls == 2 {
+                    Err("device failure".into())
+                } else {
+                    Ok(())
+                }
+            },
+            || {},
+        );
+        assert!(receipt.uncertain);
+        assert_eq!(receipt.emitted, 0);
+        assert_eq!(events.last(), Some(&(KeyCode::KEY_A, false)));
+        assert!(!events.contains(&(KeyCode::KEY_B, true)));
+    }
+    #[test]
+    fn failed_shift_release_is_retried_during_cleanup() {
+        let mut releases = 0;
+        let receipt = type_events(
+            "Aa",
+            &AtomicBool::new(false),
+            |key, down| {
+                if key == KeyCode::KEY_LEFTSHIFT && !down {
+                    releases += 1;
+                    if releases == 1 {
+                        return Err("temporary failure".into());
+                    }
+                }
+                Ok(())
+            },
+            || {},
+        );
+        assert_eq!(receipt.emitted, 1);
+        assert_eq!(releases, 2);
+        assert!(receipt.error.is_some());
+    }
+}

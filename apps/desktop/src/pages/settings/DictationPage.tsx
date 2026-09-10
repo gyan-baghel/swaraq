@@ -1,5 +1,6 @@
 import { Eye, Keyboard, TextCursorInput } from "lucide-react";
 import { useEffect, useState } from "react";
+import { liveCapability } from "../../services/dictation";
 import { useApp } from "../../app/AppProvider";
 import InputAccessPanel from "../../components/InputAccessPanel";
 import {
@@ -19,6 +20,20 @@ import { HOLD_KEY_LABELS, type AppSettings } from "../../types";
 
 export default function DictationPage() {
   const { settings, update } = useApp();
+  const [live, setLive] = useState({
+    available: false,
+    reason: "Checking live delivery support…",
+  });
+  useEffect(() => {
+    void liveCapability()
+      .then(setLive)
+      .catch(() =>
+        setLive({
+          available: false,
+          reason: "Could not check live delivery support",
+        }),
+      );
+  }, []);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   useEffect(() => {
     void insertionCapabilities()
@@ -38,6 +53,33 @@ export default function DictationPage() {
         </p>
       </div>
 
+      <SettingsGroup label="Delivery timing">
+        <Control
+          icon={TextCursorInput}
+          label="Insert finalized phrases while speaking"
+          description={
+            live.available
+              ? "Text is typed into whichever application currently has focus after a speech pause. Switching applications changes the receiving target."
+              : live.reason
+          }
+        >
+          <fieldset
+            disabled={
+              !live.available && settings.deliveryMode !== "live-phrases"
+            }
+          >
+            <Toggle
+              checked={settings.deliveryMode === "live-phrases"}
+              onChange={(enabled) =>
+                update({
+                  deliveryMode: enabled ? "live-phrases" : "final-on-stop",
+                })
+              }
+              label="Live phrase insertion"
+            />
+          </fieldset>
+        </Control>
+      </SettingsGroup>
       <SettingsGroup label="Hold to talk">
         <Control
           icon={Keyboard}
@@ -84,7 +126,9 @@ export default function DictationPage() {
               }
             >
               <SelectItem value="type">Type (keeps clipboard)</SelectItem>
-              <SelectItem value="paste">Paste (faster, uses clipboard)</SelectItem>
+              <SelectItem value="paste">
+                Paste (faster, uses clipboard)
+              </SelectItem>
             </Select>
           </Control>
         </SettingsGroup>

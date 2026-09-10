@@ -8,6 +8,7 @@ export type RecordingStatus =
   | "error";
 
 export interface AppSettings {
+  deliveryMode: "final-on-stop" | "live-phrases";
   /** Model id from the backend catalog, e.g. `nemotron-en-int8`. */
   model: string;
   /** Locale tag (`en-US`) or `auto`. Only multilingual models honour it. */
@@ -77,6 +78,7 @@ export type DownloadProgress =
   | { event: "failed"; message: string };
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  deliveryMode: "final-on-stop",
   model: "nemotron-en-int8",
   language: "auto",
   microphoneId: "default",

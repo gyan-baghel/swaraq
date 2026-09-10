@@ -49,7 +49,11 @@ export default function HomePage() {
               "Preparing the model…"
             ) : finishing ? (
               phase === "inserting" ? (
-                "Inserting…"
+                dictation.snapshot.delivery.retryCountdown ? (
+                  "Focus the receiving app — inserting in 3 seconds…"
+                ) : (
+                  "Inserting…"
+                )
               ) : (
                 "Transcribing…"
               )
@@ -95,6 +99,44 @@ export default function HomePage() {
         )}
       </section>
 
+      {dictation.lastTranscript && (
+        <div className="flex flex-wrap justify-center gap-3 px-5 py-3">
+          <button
+            onClick={() => void dictation.copy()}
+            className="rounded border border-line px-3 py-1"
+          >
+            Copy full text
+          </button>
+          {!dictation.snapshot.delivery.uncertain &&
+            dictation.snapshot.mode === "dictation" &&
+            Array.from(dictation.lastTranscript).length >
+              dictation.snapshot.delivery.emittedChars &&
+            ["error", "cancelled", "completed"].includes(
+              dictation.snapshot.phase,
+            ) && (
+              <>
+                <button
+                  onClick={() => void dictation.copy(true)}
+                  className="rounded border border-line px-3 py-1"
+                >
+                  Copy remaining text
+                </button>
+                <button
+                  onClick={() => void dictation.retry()}
+                  className="rounded border border-line px-3 py-1"
+                >
+                  Retry remaining text in 3 seconds
+                </button>
+              </>
+            )}
+          {dictation.snapshot.delivery.uncertain && (
+            <p>
+              Some text may already be in the receiving app. Review it before
+              pasting; automatic retry is unavailable.
+            </p>
+          )}
+        </div>
+      )}
       {error && (
         <div
           role="alert"
