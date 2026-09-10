@@ -1,20 +1,19 @@
 import { useSyncExternalStore } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { dictationSnapshot } from "../services/insertion";
+import {
+  dictationSnapshot,
+  onDictationState,
+  onDictationAudioLevel,
+} from "../services/dictation";
 import { createSessionStore } from "../lib/sessionStore";
 import { diagnostics } from "../lib/diagnostics";
-import type { SessionSnapshot, AudioLevel } from "../types/dictation";
 
 export const sessionStore = createSessionStore({
   snapshot: dictationSnapshot,
-  state: (callback) =>
-    listen<SessionSnapshot>("dictation-state", (event) =>
-      callback(event.payload),
-    ),
+  state: onDictationState,
   audio: (callback) =>
-    listen<AudioLevel>("dictation-audio-level", (event) => {
+    onDictationAudioLevel((level) => {
       diagnostics.count("event.audio");
-      callback(event.payload);
+      callback(level);
     }),
 });
 export function useSession() {

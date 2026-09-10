@@ -52,10 +52,13 @@ vi.mock("@tauri-apps/api/window", () => ({
   },
 }));
 vi.mock("../src/services/insertion", () => ({
+  textInsertion: { insert: native.insert },
+}));
+vi.mock("../src/services/dictation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/services/dictation")>()),
   dictationStart: native.start,
   dictationStop: native.stop,
   dictationCancel: native.cancel,
-  textInsertion: { insert: native.insert },
   prepareResult: native.prepare,
   reportInsertion: native.insertion,
   reportHistory: native.history,

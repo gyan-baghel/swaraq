@@ -1,8 +1,3 @@
-import type {
-  SessionSnapshot,
-  SessionError,
-  HistoryStatus,
-} from "../types/dictation";
 import { invoke } from "@tauri-apps/api/core";
 
 /**
@@ -56,7 +51,6 @@ export function grantInputAccess(): Promise<InputAccessStatus | null> {
   return invoke<InputAccessStatus | null>("grant_input_access");
 }
 
-/** The exact script the grant will run, so it can be shown before prompting. */
 /** Whether Swaraq launches at login. */
 export function autostartEnabled(): Promise<boolean> {
   return invoke<boolean>("autostart_enabled");
@@ -67,6 +61,7 @@ export function setAutostart(enabled: boolean): Promise<boolean> {
   return invoke<boolean>("set_autostart", { enabled });
 }
 
+/** The exact script the grant will run, so it can be shown before prompting. */
 export function inputAccessScript(): Promise<string> {
   return invoke<string>("input_access_script");
 }
@@ -87,59 +82,9 @@ export const textInsertion: TextInsertionBackend = {
   },
 };
 
-// --- dictation session ------------------------------------------------------
-
-export function dictationStart(
-  sessionId: string,
-  mode: "dictation" | "scratchpad",
-  model: string,
-  language: string,
-  device: string | null,
-): Promise<SessionSnapshot> {
-  return invoke("dictation_start", {
-    sessionId,
-    mode,
-    modelId: model,
-    language,
-    device,
-  });
-}
-export function dictationSnapshot(): Promise<SessionSnapshot> {
-  return invoke("dictation_snapshot");
-}
-
-// Migration-only adapters: React still formats/inserts/saves the final result.
-export function prepareResult(
-  sessionId: string,
-  text: string,
-): Promise<SessionSnapshot> {
-  return invoke("dictation_prepare_result", { sessionId, text });
-}
-export function reportInsertion(
-  sessionId: string,
-  error: SessionError | null,
-): Promise<SessionSnapshot> {
-  return invoke("dictation_report_insertion", { sessionId, error });
-}
-export function reportHistory(
-  sessionId: string,
-  status: HistoryStatus,
-  error: SessionError | null = null,
-): Promise<SessionSnapshot> {
-  return invoke("dictation_report_history", { sessionId, status, error });
-}
-
 /** Microphone names reported by the native audio backend. */
 export function audioDevices(): Promise<string[]> {
   return invoke<string[]>("audio_devices");
-}
-
-/** Stop transcription without claiming insertion success. */
-export function dictationStop(sessionId: string): Promise<string> {
-  return invoke("dictation_stop", { sessionId });
-}
-export function dictationCancel(sessionId: string): Promise<SessionSnapshot> {
-  return invoke("dictation_cancel", { sessionId });
 }
 
 export function setHoldKey(

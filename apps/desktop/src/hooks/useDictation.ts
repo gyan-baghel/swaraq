@@ -1,5 +1,4 @@
 import { diagnostics } from "../lib/diagnostics";
-import { listen } from "@tauri-apps/api/event";
 import {
   currentMonitor,
   PhysicalPosition,
@@ -14,8 +13,10 @@ import {
   prepareResult,
   reportInsertion,
   reportHistory,
-  textInsertion,
-} from "../services/insertion";
+  onDictationPress,
+  onDictationRelease,
+} from "../services/dictation";
+import { textInsertion } from "../services/insertion";
 import { sessionStore, useSession } from "./useSession";
 import type { HistoryStatus, SessionSnapshot } from "../types/dictation";
 import type { AppSettings } from "../types";
@@ -326,13 +327,13 @@ export function useDictation(
 
   useEffect(() => {
     if (!ready) return;
-    const pressed = listen("dictation-press", () => {
+    const pressed = onDictationPress(() => {
       const phase = sessionStore.get().snapshot.phase;
       if (["idle", "completed", "cancelled", "error"].includes(phase)) {
         void run(() => start({ insert: true, hud: true }));
       }
     });
-    const release = listen("dictation-release", () => {
+    const release = onDictationRelease(() => {
       if (starting.current) {
         released.current = true;
         return;
