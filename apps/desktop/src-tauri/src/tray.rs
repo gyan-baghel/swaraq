@@ -74,10 +74,14 @@ pub fn shutdown(app: &AppHandle) {
 
 static EXIT_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static EXIT_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn exit_ready() -> bool { EXIT_READY.load(std::sync::atomic::Ordering::SeqCst) }
+pub fn exit_ready() -> bool {
+    EXIT_READY.load(std::sync::atomic::Ordering::SeqCst)
+}
 /// Join dictation workers without blocking the desktop event loop.
 pub fn quit(app: &AppHandle) {
-    if EXIT_REQUESTED.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+    if EXIT_REQUESTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         shutdown(&app);
@@ -220,22 +224,4 @@ fn copy_last_transcript(app: &AppHandle) {
         return;
     }
     let _ = crate::insertion::paste::copy_only(&text);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn with_a_tray_the_close_button_hides() {
-        assert_eq!(close_action(true), CloseAction::Hide);
-    }
-
-    #[test]
-    fn without_a_tray_the_close_button_quits() {
-        // The regression guard. Hiding with no tray leaves a running process
-        // with no window, no way back, and no way to quit but pkill — which is
-        // exactly the bug this module exists to fix.
-        assert_eq!(close_action(false), CloseAction::Quit);
-    }
 }

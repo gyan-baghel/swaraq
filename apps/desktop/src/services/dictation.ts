@@ -29,6 +29,7 @@ export function retryInsertion(sessionId: string): Promise<SessionSnapshot> {
 }
 export function liveCapability(): Promise<{
   available: boolean;
+  code: string;
   reason: string;
 }> {
   return invoke("dictation_live_capability");

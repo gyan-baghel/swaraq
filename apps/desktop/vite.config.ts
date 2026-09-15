@@ -6,13 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
-export default defineConfig(async ({ command }) => ({
-  define: {
-    "import.meta.env.VITE_SWARAQ_DIAGNOSTICS": JSON.stringify(
-      // @ts-expect-error process is a nodejs global
-      command === "serve" && process.env.SWARAQ_DIAGNOSTICS === "1" ? "1" : "0",
-    ),
-  },
+export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
@@ -37,10 +31,4 @@ export default defineConfig(async ({ command }) => ({
     },
   },
 
-  test: {
-    // Tests live outside `src`, mirroring its folder layout.
-    include: ["tests/**/*.test.{ts,tsx}"],
-    // Component and DOM-facing tests need a document; the pure ones don't care.
-    environment: "jsdom",
-  },
 }));

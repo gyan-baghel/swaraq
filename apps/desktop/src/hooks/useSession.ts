@@ -5,14 +5,13 @@ import {
   onDictationAudioLevel,
 } from "../services/dictation";
 import { createSessionStore } from "../lib/sessionStore";
-import { diagnostics } from "../lib/diagnostics";
 
 export const sessionStore = createSessionStore({
   snapshot: dictationSnapshot,
   state: onDictationState,
   audio: (callback) =>
     onDictationAudioLevel((level) => {
-      diagnostics.count("event.audio");
+
       callback(level);
     }),
 });

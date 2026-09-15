@@ -43,6 +43,7 @@ export interface HistoryEntry {
   outcome?:
     | "inserted"
     | "insertion-failed"
+    | "failed"
     | "scratchpad-ready"
     | "cancelled"
     | "no-speech"

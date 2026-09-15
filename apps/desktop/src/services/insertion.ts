@@ -1,20 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 
-/**
- * Mirrors `TextInsertionBackend` in `src-tauri/src/insertion/mod.rs`.
- *
- * Both tiers are represented, but check {@link Capabilities} before offering
- * the smart-editing ones: on GNOME Wayland they are genuinely unavailable, and
- * the backend reports that rather than failing at the point of use.
- */
-export interface TextInsertionBackend {
-  insert(text: string, method?: InsertMethod): Promise<void>;
-  replaceSelection(text: string): Promise<void>;
-  getSelectedText(): Promise<string | null>;
-}
-
-export type InsertMethod = "paste" | "type";
-
 export interface Capabilities {
   insert: boolean;
   smartEditing: boolean;
@@ -69,18 +54,6 @@ export function inputAccessScript(): Promise<string> {
 export function insertionCapabilities(): Promise<Capabilities> {
   return invoke<Capabilities>("insertion_capabilities");
 }
-
-export const textInsertion: TextInsertionBackend = {
-  insert(text, method: InsertMethod = "paste") {
-    return invoke<void>("insert_text", { text, method });
-  },
-  replaceSelection(text) {
-    return invoke<void>("replace_selection", { text });
-  },
-  getSelectedText() {
-    return invoke<string | null>("selected_text");
-  },
-};
 
 /** Microphone names reported by the native audio backend. */
 export function audioDevices(): Promise<string[]> {

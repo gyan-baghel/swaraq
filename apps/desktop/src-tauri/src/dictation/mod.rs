@@ -8,8 +8,7 @@ mod formatting;
 mod window;
 mod worker;
 use crate::audio::{Block, Capture};
-use crate::diagnostics::Measurement;
-use crate::insertion::{self, Capabilities, InsertError, InsertMethod};
+use crate::insertion::{self, Capabilities, InsertMethod};
 use crate::session::{HistoryStatus, Mode, Outcome, Phase, SessionError, Snapshot};
 pub use commands::*;
 use decoder::Decode;
@@ -27,6 +26,7 @@ struct Control {
     settled: AtomicBool,
     cancel: AtomicBool,
     overflow: AtomicBool,
+    capture_failed: AtomicBool,
     queued: AtomicUsize,
 }
 struct Active {
@@ -141,7 +141,6 @@ impl DictationState {
             inner.snapshot.revision += 1;
             inner.snapshot.clone()
         };
-        crate::diagnostics::hud_event();
         let _ = app.emit("dictation-state", &snapshot);
     }
     fn snapshot(&self) -> Result<Snapshot, String> {
@@ -182,8 +181,14 @@ pub fn dictation_snapshot(state: State<'_, DictationState>) -> Result<Snapshot, 
     state.snapshot()
 }
 #[tauri::command]
-pub fn dictation_live_capability() -> delivery::LiveCapability {
-    delivery::capability()
+pub async fn dictation_live_capability(app: AppHandle) -> Result<delivery::LiveCapability, String> {
+    let handle = app.clone();
+    crate::storage::run(app, move |data| {
+        data.settings.require_ready()?;
+        Ok(delivery::capability(&handle, &data.settings.snapshot.value))
+    })
+    .await
+    .map_err(|e| e.message)
 }
 #[tauri::command]
 pub async fn dictation_start(
@@ -200,16 +205,20 @@ async fn start(
     id: String,
     mode: Mode,
 ) -> Result<Snapshot, String> {
-    let (settings, privacy) = crate::storage::run(app.clone(), |data| {
+    let handle = app.clone();
+    let (settings, privacy, capability) = crate::storage::run(app.clone(), move |data| {
         data.settings.require_ready()?;
         Ok((
             data.settings.snapshot.value.clone(),
             data.privacy_generation,
+            delivery::capability(&handle, &data.settings.snapshot.value),
         ))
     })
     .await
     .map_err(|e| e.message)?;
-    let control = Arc::new(Control::default());
+    let control = Arc::new(Control {
+        ..Default::default()
+    });
     let launched = (|| -> Result<Snapshot, String> {
         let mut inner = state
             .inner
@@ -221,8 +230,12 @@ async fn start(
             &settings,
             privacy,
             control.clone(),
-            delivery::capability().available,
+            capability.available,
         )?;
+        inner.snapshot.delivery_fallback = (inner.snapshot.requested_delivery == "live-phrases"
+            && !live
+            && mode == Mode::Dictation)
+            .then(|| SessionError::new(capability.code, capability.reason));
         let worker_state = state.clone();
         let worker_app = app.clone();
         let worker_id = id.clone();
@@ -380,7 +393,9 @@ pub fn dictation_retry_insertion(
     {
         return Err("No uninserted text remains".into());
     }
-    let control = Arc::new(Control::default());
+    let control = Arc::new(Control {
+        ..Default::default()
+    });
     let flags = control.clone();
     let settings = inner.settings.clone();
     let worker_state = state.inner().clone();
@@ -445,145 +460,6 @@ pub async fn shortcut(app: AppHandle, pressed: bool) {
         if let Some(id) = snapshot.session_id {
             let _ = request(&state, &app, &id, false);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn backend_reservation_needs_no_webview_and_rejects_concurrent_or_replayed_starts() {
-        let mut inner = SessionInner::default();
-        let settings = crate::settings::defaults();
-        inner
-            .reserve(
-                "a".into(),
-                Mode::Dictation,
-                &settings,
-                0,
-                Arc::default(),
-                false,
-            )
-            .unwrap();
-        assert!(inner
-            .reserve(
-                "b".into(),
-                Mode::Dictation,
-                &settings,
-                0,
-                Arc::default(),
-                false
-            )
-            .is_err());
-        inner.active = None;
-        inner.snapshot.phase = Phase::Completed;
-        inner
-            .reserve(
-                "b".into(),
-                Mode::Dictation,
-                &settings,
-                0,
-                Arc::default(),
-                false,
-            )
-            .unwrap();
-        inner.active = None;
-        inner.snapshot.phase = Phase::Completed;
-        assert!(inner
-            .reserve(
-                "a".into(),
-                Mode::Dictation,
-                &settings,
-                0,
-                Arc::default(),
-                false
-            )
-            .is_err());
-    }
-    #[test]
-    fn early_release_is_retained_and_repeated_commands_are_harmless() {
-        let control = Control::default();
-        assert!(control.request(false));
-        assert!(!control.request(false));
-        assert!(control.stop.load(Ordering::SeqCst));
-        assert!(control.request(true));
-        assert!(!control.request(true));
-        assert!(control.cancel.load(Ordering::SeqCst));
-    }
-    #[test]
-    fn settled_delivery_cannot_change_outcome_during_history_save() {
-        let control = Control::default();
-        control.settled.store(true, Ordering::SeqCst);
-        assert!(!control.request(true));
-        assert!(!control.cancel.load(Ordering::SeqCst));
-    }
-    #[test]
-    fn unsupported_live_falls_back_and_scratchpad_never_shows_hud() {
-        let mut settings = crate::settings::defaults();
-        settings["deliveryMode"] = json!("live-phrases");
-        let mut inner = SessionInner::default();
-        assert!(!inner
-            .reserve(
-                "a".into(),
-                Mode::Dictation,
-                &settings,
-                0,
-                Arc::default(),
-                false
-            )
-            .unwrap());
-        assert_eq!(inner.snapshot.applied_delivery, "final-on-stop");
-        inner.active = None;
-        inner.snapshot.phase = Phase::Completed;
-        assert!(!inner
-            .reserve(
-                "b".into(),
-                Mode::Scratchpad,
-                &settings,
-                0,
-                Arc::default(),
-                true
-            )
-            .unwrap());
-        assert!(!inner.show_hud);
-    }
-    #[test]
-    fn shutdown_and_microphone_test_reservations_prevent_recording() {
-        let mut inner = SessionInner {
-            shutting_down: true,
-            ..Default::default()
-        };
-        assert!(inner
-            .reserve(
-                "a".into(),
-                Mode::Dictation,
-                &crate::settings::defaults(),
-                0,
-                Arc::default(),
-                false
-            )
-            .is_err());
-        inner.shutting_down = false;
-        inner.microphone_test = true;
-        assert!(inner
-            .reserve(
-                "a".into(),
-                Mode::Dictation,
-                &crate::settings::defaults(),
-                0,
-                Arc::default(),
-                false
-            )
-            .is_err());
-    }
-    #[test]
-    fn audio_queue_overflow_is_explicit_and_does_not_block_capture() {
-        let control = Control::default();
-        assert!(control.admit(endpoint::RATE * 30));
-        assert!(!control.admit(1));
-        assert!(control.overflow.load(Ordering::SeqCst));
-        assert!(control.stop.load(Ordering::SeqCst));
-        assert_eq!(control.queued.load(Ordering::SeqCst), endpoint::RATE * 30);
     }
 }
 

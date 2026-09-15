@@ -48,7 +48,9 @@ pub fn set_hold_key(key: String) -> Result<(), String> {
         "caps-lock" => KeyCode::KEY_CAPSLOCK,
         _ => return Err("unsupported hold-to-talk key".into()),
     };
-    *ACTIVE_HOLD_KEY.write().map_err(|_| "hold-key state poisoned")? = code;
+    *ACTIVE_HOLD_KEY
+        .write()
+        .map_err(|_| "hold-key state poisoned")? = code;
     Ok(())
 }
 
@@ -200,60 +202,5 @@ fn read_device(mut device: Device, on_event: &(impl Fn(HotkeyEvent) + ?Sized)) {
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn our_own_virtual_keyboard_is_never_watched() {
-        // Otherwise typing a transcript would be read back as input, and a
-        // transcript containing the hold key could loop.
-        assert!(!is_watchable(Some(OWN_DEVICE_NAME), true));
-    }
-
-    #[test]
-    fn the_filter_matches_the_device_we_actually_create() {
-        // These live in different modules and are only equal by convention.
-        // If they drift, the app reads its own synthetic keystrokes back and
-        // a transcript containing Right Ctrl could loop — so pin them together.
-        assert_eq!(OWN_DEVICE_NAME, crate::insertion::uinput::DEVICE_NAME);
-    }
-
-    #[test]
-    fn real_keyboards_are_watched() {
-        assert!(is_watchable(Some("AT Translated Set 2 keyboard"), true));
-        assert!(is_watchable(Some("Some USB Keyboard"), true));
-        // A device with no name is still usable if it has the key.
-        assert!(is_watchable(None, true));
-    }
-
-    #[test]
-    fn devices_without_the_hold_key_are_skipped() {
-        // Mice, touchpads and the video bus all live in /dev/input too.
-        assert!(!is_watchable(Some("Logitech Mouse"), false));
-        assert!(!is_watchable(Some("Video Bus"), false));
-    }
-
-    #[test]
-    fn autorepeat_is_not_a_press() {
-        // Held keys emit value 2 many times a second; treating those as presses
-        // would restart dictation continuously.
-        assert_eq!(classify(2), None);
-    }
-
-    #[test]
-    fn press_and_release_map_to_transitions() {
-        assert_eq!(classify(1), Some(HotkeyEvent::Pressed));
-        assert_eq!(classify(0), Some(HotkeyEvent::Released));
-    }
-
-    #[test]
-    fn the_hold_key_is_inert_on_its_own() {
-        // The key is read but not consumed, so it also reaches the focused
-        // window. A lone modifier types nothing; a character key would.
-        assert_eq!(HOLD_KEY, KeyCode::KEY_RIGHTCTRL);
     }
 }

@@ -1,4 +1,3 @@
-import { useDiagnosticRender } from "../lib/diagnostics";
 import { AlertCircle, Loader2, Mic, Square } from "lucide-react";
 import { useAudioLevel } from "../hooks/useSession";
 import { useApp } from "../app/AppProvider";
@@ -6,7 +5,7 @@ import { Kbd } from "../components/SettingsControls";
 import { HOLD_KEY_LABELS } from "../types";
 
 export default function HomePage() {
-  useDiagnosticRender("render.home");
+
   const { dictation, error, settings, shown, toggleScratchpad } = useApp();
   const recording = dictation.active;
   const phase = dictation.snapshot?.phase;
@@ -136,6 +135,11 @@ export default function HomePage() {
             </p>
           )}
         </div>
+      )}
+      {dictation.snapshot.deliveryFallback && (
+        <p role="status" className="px-5 py-3 text-sm text-muted">
+          {dictation.snapshot.deliveryFallback.message}
+        </p>
       )}
       {error && (
         <div

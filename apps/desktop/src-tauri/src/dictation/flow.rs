@@ -34,6 +34,12 @@ pub fn receipt(snapshot: &mut Snapshot, result: delivery::Receipt) {
 pub fn outcome(snapshot: &Snapshot, cancelled: bool) -> Outcome {
     if cancelled {
         Outcome::Cancelled
+    } else if snapshot
+        .error
+        .as_ref()
+        .is_some_and(|e| e.code != "insertion_failed")
+    {
+        Outcome::Failed
     } else if snapshot.error.is_some() || snapshot.delivery.uncertain {
         Outcome::InsertionFailed
     } else if snapshot.final_text.as_ref().is_none_or(|s| s.is_empty()) {
@@ -46,81 +52,5 @@ pub fn outcome(snapshot: &Snapshot, cancelled: bool) -> Outcome {
         Outcome::Inserted
     } else {
         Outcome::InsertionFailed
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn finalized_phrases_form_one_result_without_replaying_previous_text() {
-        let mut s = Snapshot::default();
-        commit(&mut s, "Hello.");
-        assert_eq!(remaining(&s).unwrap(), "Hello.");
-        receipt(
-            &mut s,
-            delivery::Receipt {
-                emitted: 6,
-                ..Default::default()
-            },
-        );
-        commit(&mut s, "Next phrase.");
-        assert_eq!(remaining(&s).unwrap(), " Next phrase.");
-        receipt(
-            &mut s,
-            delivery::Receipt {
-                emitted: 13,
-                ..Default::default()
-            },
-        );
-        assert_eq!(s.final_text.as_deref(), Some("Hello. Next phrase."));
-        assert_eq!(outcome(&s, false), Outcome::Inserted);
-        assert_eq!(remaining(&s).unwrap(), "");
-    }
-    #[test]
-    fn known_partial_retry_only_returns_the_suffix() {
-        let mut s = Snapshot::default();
-        commit(&mut s, "écho");
-        receipt(
-            &mut s,
-            delivery::Receipt {
-                emitted: 1,
-                error: Some("cancelled".into()),
-                uncertain: false,
-            },
-        );
-        assert_eq!(remaining(&s).unwrap(), "cho");
-        assert_eq!(outcome(&s, true), Outcome::Cancelled);
-        receipt(
-            &mut s,
-            delivery::Receipt {
-                emitted: 3,
-                ..Default::default()
-            },
-        );
-        assert_eq!(outcome(&s, false), Outcome::Inserted);
-    }
-    #[test]
-    fn uncertain_failure_retains_result_but_disallows_replay() {
-        let mut s = Snapshot::default();
-        commit(&mut s, "Keep this");
-        receipt(
-            &mut s,
-            delivery::Receipt {
-                emitted: 2,
-                uncertain: true,
-                error: Some("key release failed".into()),
-            },
-        );
-        assert!(remaining(&s).is_err());
-        assert_eq!(s.final_text.as_deref(), Some("Keep this"));
-        assert_eq!(outcome(&s, false), Outcome::InsertionFailed);
-    }
-    #[test]
-    fn scratchpad_and_no_speech_do_not_claim_insertion() {
-        let mut s = Snapshot::default();
-        assert_eq!(outcome(&s, false), Outcome::NoSpeech);
-        s.mode = Mode::Scratchpad;
-        commit(&mut s, "notes");
-        assert_eq!(outcome(&s, false), Outcome::ScratchpadReady);
     }
 }

@@ -17,10 +17,6 @@ export function modelLanguages(id: string): Promise<string[]> {
   return invoke<string[]>("model_languages", { id });
 }
 
-export function unloadModel(): Promise<void> {
-  return invoke<void>("unload_model");
-}
-
 export function downloadModel(
   id: string,
   onProgress: (p: DownloadProgress) => void,

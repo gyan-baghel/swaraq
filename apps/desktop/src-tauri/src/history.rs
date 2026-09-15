@@ -16,7 +16,14 @@ fn valid_outcome(outcome: &Value) -> bool {
     outcome.is_null()
         || matches!(
             outcome.as_str(),
-            Some("inserted" | "insertion-failed" | "scratchpad-ready" | "cancelled" | "no-speech")
+            Some(
+                "inserted"
+                    | "insertion-failed"
+                    | "scratchpad-ready"
+                    | "cancelled"
+                    | "no-speech"
+                    | "failed"
+            )
         )
 }
 pub fn load(data: &mut Data) {

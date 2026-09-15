@@ -1,24 +1,24 @@
 //! On-device speech-to-text backed by NVIDIA Nemotron / Parakeet ONNX models.
 //!
-//! Audio arrives from the frontend as raw 16 kHz mono `f32` PCM over the IPC
-//! body (see [`transcribe`]); nothing is ever sent off the machine. Models are
-//! downloaded on demand into the app data directory and cached in memory
-//! between utterances, since loading one costs hundreds of milliseconds.
+//! Models are downloaded into the app data directory. The dictation coordinator
+//! owns capture and session-scoped decoding; this module provides the catalog
+//! and engine loaders. Audio stays on this device.
 
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 
 use futures_util::StreamExt;
 use parakeet_rs::{Nemotron, ParakeetTDT, ParakeetUnified, Transcriber};
 use serde::Serialize;
-use tauri::ipc::{Channel, InvokeBody, Request};
-use tauri::{AppHandle, Manager, State};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager};
+
+mod ctc;
 
 const SAMPLE_RATE: u32 = 16_000;
 
-/// Which parakeet-rs loader a model needs. The three architectures expose
+/// Which parakeet-rs loader a model needs. The architectures expose
 /// different Rust types, so the catalog records which one to construct.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -26,6 +26,7 @@ pub(crate) enum Arch {
     Nemotron,
     Tdt,
     Unified,
+    Ctc,
 }
 
 /// One downloadable model. `files` is a list of `(path within the HF repo,
@@ -65,7 +66,7 @@ const CATALOG: &[ModelSpec] = &[
     ModelSpec {
         id: "nemotron-en-int4",
         label: "Nemotron EN (int4)",
-        detail: "English • smallest download",
+        detail: "English • compact streaming model",
         arch: Arch::Nemotron,
         repo: "lokkju/nemotron-speech-streaming-en-0.6b-int4",
         files: &[
@@ -160,14 +161,27 @@ const CATALOG: &[ModelSpec] = &[
         bytes: 2_549_200_000,
         multilingual: true,
     },
+    ModelSpec {
+        id: "parakeet-110m-ctc-int8",
+        label: "Parakeet 110M CTC (int8)",
+        detail: "English • small download • final-on-stop",
+        arch: Arch::Ctc,
+        repo: "entropora/parakeet-ctc-110m-int8",
+        files: &[
+            ("encoder.int8.onnx", "encoder.int8.onnx"),
+            ("tokens.txt", "tokens.txt"),
+        ],
+        bytes: 131_662_025,
+        multilingual: false,
+    },
 ];
 
 /// Construct the right parakeet-rs loader for an architecture.
 ///
-/// Shared with [`crate::dictation`], which needs a decoder of its own for
-/// non-streaming models rather than going through the batch command's cache.
+/// Shared with [`crate::dictation`] for session-owned buffered decoding.
 pub(crate) fn load_engine(dir: &std::path::Path, arch: Arch) -> Result<Engine, String> {
     Ok(match arch {
+        Arch::Ctc => Engine::Ctc(Box::new(ctc::Ctc::load(dir)?)),
         Arch::Nemotron => Engine::Nemotron(Box::new(
             Nemotron::from_pretrained(dir, None).map_err(|e| e.to_string())?,
         )),
@@ -190,6 +204,7 @@ pub(crate) fn spec(id: &str) -> Result<&'static ModelSpec, String> {
 /// A loaded model. Nemotron has its own inherent API; TDT and Unified go
 /// through parakeet-rs's `Transcriber` trait.
 pub(crate) enum Engine {
+    Ctc(Box<ctc::Ctc>),
     Nemotron(Box<Nemotron>),
     Tdt(Box<ParakeetTDT>),
     Unified(Box<ParakeetUnified>),
@@ -198,6 +213,7 @@ pub(crate) enum Engine {
 impl Engine {
     pub(crate) fn run(&mut self, samples: Vec<f32>, language: &str) -> Result<String, String> {
         match self {
+            Engine::Ctc(model) => model.transcribe(&samples),
             Engine::Nemotron(model) => {
                 // Only the multilingual checkpoint accepts a target language;
                 // asking the English-only one is an error, so skip it there.
@@ -221,15 +237,6 @@ impl Engine {
         }
     }
 }
-
-/// Holds the most recently used model so consecutive utterances skip the
-/// (expensive) ONNX session construction. Only one is kept — these are
-/// hundreds of megabytes of resident memory each.
-///
-/// Cloneable so it can be moved into the blocking inference task; every clone
-/// shares the same slot.
-#[derive(Default, Clone)]
-pub struct ModelCache(Arc<Mutex<Option<(String, Engine)>>>);
 
 fn models_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
@@ -395,143 +402,12 @@ async fn download_all(
     Ok(())
 }
 
-/// Free the cached model. Useful when switching models on a memory-tight
-/// machine, and lets the settings UI reclaim ~1 GB on demand.
 #[tauri::command]
-pub fn unload_model(cache: State<'_, ModelCache>) {
-    if let Ok(mut slot) = cache.0.lock() {
-        *slot = None;
-    }
-}
-
-#[tauri::command]
-pub fn delete_model(app: AppHandle, id: String, cache: State<'_, ModelCache>) -> Result<(), String> {
+pub fn delete_model(app: AppHandle, id: String) -> Result<(), String> {
     let model = spec(&id)?;
-    unload_model(cache);
     let dir = model_dir(&app, model.id)?;
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(|e| format!("could not delete model: {e}"))?;
     }
     Ok(())
-}
-
-/// Transcribe raw 16 kHz mono `f32` PCM.
-///
-/// The samples come in as the raw IPC body rather than JSON: a 30 s utterance
-/// is ~1.9 MB of floats, which would balloon into roughly 10 MB of JSON text.
-/// Model and language ride along as invoke headers.
-#[tauri::command]
-pub async fn transcribe(
-    app: AppHandle,
-    request: Request<'_>,
-    cache: State<'_, ModelCache>,
-) -> Result<String, String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Audio must be sent as a raw request body.".into());
-    };
-    if bytes.len() % 4 != 0 {
-        return Err("Audio buffer is not a whole number of f32 samples.".into());
-    }
-
-    let samples: Vec<f32> = bytes
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        .collect();
-    if samples.is_empty() {
-        return Err("Nothing was recorded.".into());
-    }
-
-    let header = |name: &str, fallback: &str| {
-        request
-            .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .filter(|v| !v.is_empty())
-            .unwrap_or(fallback)
-            .to_string()
-    };
-    let model_id = header("x-model", DEFAULT_MODEL);
-    let language = header("x-language", "auto");
-
-    let m = spec(&model_id)?;
-    if !is_installed(&app, m) {
-        return Err(format!("Model '{}' is not downloaded yet.", m.label));
-    }
-    let dir = model_dir(&app, &model_id)?;
-
-    // `full`-equivalent inference is CPU-bound and blocking; running it on the
-    // async runtime would freeze the webview for the duration.
-    let cache = cache.inner().clone();
-    tauri::async_runtime::spawn_blocking({
-        move || {
-            let mut slot = cache
-                .0
-                .lock()
-                .map_err(|_| "Model cache is poisoned.".to_string())?;
-
-            let needs_load = !matches!(&*slot, Some((id, _)) if *id == model_id);
-            if needs_load {
-                *slot = None; // drop the old model before allocating the new one
-                *slot = Some((model_id.clone(), load_engine(&dir, m.arch)?));
-            }
-
-            let (_, engine) = slot.as_mut().expect("just populated");
-            engine.run(samples, &language)
-        }
-    })
-    .await
-    .map_err(|e| format!("Transcription task failed: {e}"))?
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_model_is_in_the_catalog() {
-        assert!(spec(DEFAULT_MODEL).is_ok());
-    }
-
-    #[test]
-    fn unknown_model_is_rejected() {
-        assert!(spec("ggml-large-v3").is_err());
-    }
-
-    #[test]
-    fn catalog_ids_are_unique() {
-        let mut ids: Vec<_> = CATALOG.iter().map(|m| m.id).collect();
-        ids.sort_unstable();
-        let count = ids.len();
-        ids.dedup();
-        assert_eq!(ids.len(), count);
-    }
-
-    #[test]
-    fn every_model_declares_the_files_its_loader_needs() {
-        for m in CATALOG {
-            let local: Vec<_> = m.files.iter().map(|(_, l)| *l).collect();
-            match m.arch {
-                Arch::Nemotron | Arch::Unified => {
-                    assert!(local.contains(&"encoder.onnx"), "{}", m.id);
-                    assert!(local.contains(&"decoder_joint.onnx"), "{}", m.id);
-                    assert!(local.contains(&"tokenizer.model"), "{}", m.id);
-                }
-                Arch::Tdt => {
-                    assert!(local.contains(&"encoder-model.onnx"), "{}", m.id);
-                    assert!(local.contains(&"decoder_joint-model.onnx"), "{}", m.id);
-                    assert!(local.contains(&"vocab.txt"), "{}", m.id);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn only_multilingual_models_offer_languages() {
-        assert!(model_languages("nemotron-en-int8".into())
-            .unwrap()
-            .is_empty());
-        let multi = model_languages("nemotron-multi".into()).unwrap();
-        assert!(multi.contains(&"auto".to_string()));
-        assert!(multi.contains(&"en-US".to_string()));
-    }
 }

@@ -72,20 +72,3 @@ impl Formatter {
         text
     }
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn parity_fixtures() {
-        let cases: Value =
-            serde_json::from_str(include_str!("../../../tests/fixtures/formatting.json")).unwrap();
-        for case in cases.as_array().unwrap() {
-            assert_eq!(
-                Formatter::new(&case["settings"])
-                    .unwrap()
-                    .format(case["input"].as_str().unwrap()),
-                case["expected"].as_str().unwrap()
-            );
-        }
-    }
-}

@@ -15,6 +15,7 @@ export type HistoryStatus = "not-requested" | "pending" | "saved" | "failed";
 export interface SessionSnapshot {
   requestedDelivery: "final-on-stop" | "live-phrases";
   appliedDelivery: "final-on-stop" | "live-phrases";
+  deliveryFallback: SessionError | null;
   delivery: {
     emittedChars: number;
     uncertain: boolean;
@@ -33,6 +34,7 @@ export interface SessionSnapshot {
     | "scratchpad-ready"
     | "no-speech"
     | "insertion-failed"
+    | "failed"
     | "cancelled"
     | null;
   error: SessionError | null;
@@ -46,6 +48,7 @@ export interface AudioLevel {
 export const IDLE_SESSION: SessionSnapshot = {
   requestedDelivery: "final-on-stop",
   appliedDelivery: "final-on-stop",
+  deliveryFallback: null,
   delivery: {
     emittedChars: 0,
     uncertain: false,

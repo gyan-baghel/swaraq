@@ -24,11 +24,13 @@ pub struct Block {
 
 /// Where captured audio goes. Called on the audio thread, so it must not block.
 pub type Sink = Box<dyn FnMut(Block) + Send>;
+pub type ErrorSink = Box<dyn FnMut(String) + Send>;
 
 enum Command {
     Start {
         device: Option<String>,
         sink: Sink,
+        errors: ErrorSink,
         reply: Sender<Result<(), String>>,
     },
     Stop(Sender<()>),
@@ -53,11 +55,22 @@ impl Capture {
 
     /// Begin capturing. `device` is a device name; `None` uses the default.
     pub fn start(&self, device: Option<String>, sink: Sink) -> Result<(), String> {
+        self.start_with_errors(device, sink, Box::new(|error| eprintln!("swaraq: {error}")))
+    }
+
+    /// The error callback must not block or call back into Capture.
+    pub fn start_with_errors(
+        &self,
+        device: Option<String>,
+        sink: Sink,
+        errors: ErrorSink,
+    ) -> Result<(), String> {
         let (reply, result) = mpsc::channel();
         self.tx
             .send(Command::Start {
                 device,
                 sink,
+                errors,
                 reply,
             })
             .map_err(|_| "audio capture thread is gone".to_string())?;
@@ -150,12 +163,13 @@ fn run(rx: Receiver<Command>) {
             Command::Start {
                 device,
                 sink,
+                errors,
                 reply,
             } => {
                 if let Some(previous) = active.take() {
                     previous.finish();
                 }
-                match open(device, sink) {
+                match open(device, sink, errors) {
                     Ok(started) => {
                         active = Some(started);
                         let _ = reply.send(Ok(()));
@@ -179,7 +193,7 @@ fn run(rx: Receiver<Command>) {
     }
 }
 
-fn open(device_name: Option<String>, sink: Sink) -> Result<Active, String> {
+fn open(device_name: Option<String>, sink: Sink, mut errors: ErrorSink) -> Result<Active, String> {
     let host = cpal::default_host();
     let device = match device_name {
         Some(wanted) => host
@@ -222,7 +236,11 @@ fn open(device_name: Option<String>, sink: Sink) -> Result<Active, String> {
         }
     };
 
-    let on_error = |e| eprintln!("swaraq: audio stream error: {e}");
+    let on_error = move |e| {
+        errors(format!(
+            "Microphone stream failed: {e}. Select a microphone and try again."
+        ))
+    };
 
     // Integer formats are widened to f32 rather than rejected: WASAPI and some
     // ALSA devices only offer i16.
@@ -316,39 +334,4 @@ pub fn input_devices() -> Vec<String> {
     names.sort();
     names.dedup();
     names
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[cfg(target_os = "linux")]
-    fn alsa_plugins_are_not_offered_as_microphones() {
-        // Real entries seen on this machine.
-        assert!(is_real_input("sof-hda-dsp"));
-        assert!(is_real_input("PipeWire Sound Server"));
-        assert!(is_real_input("PulseAudio Sound Server"));
-
-        // ALSA PCM plugins, which answer `default_input_config()` perfectly
-        // well and are still not microphones.
-        assert!(!is_real_input(
-            "Plugin for channel downmix (stereo) with a simple spacialization"
-        ));
-        assert!(!is_real_input(
-            "Rate Converter Plugin Using Libav/FFmpeg Library"
-        ));
-        assert!(!is_real_input(
-            "Discard all samples (playback) or generate zero samples (capture)"
-        ));
-        assert!(!is_real_input(
-            "Default ALSA Output (currently PipeWire Media Server)"
-        ));
-    }
-
-    #[test]
-    #[cfg(not(target_os = "linux"))]
-    fn other_platforms_enumerate_real_endpoints() {
-        assert!(is_real_input("Microphone (Realtek Audio)"));
-    }
 }

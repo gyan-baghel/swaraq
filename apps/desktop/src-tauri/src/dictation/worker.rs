@@ -1,4 +1,5 @@
 use super::*;
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run_session(
     app: &AppHandle,
     state: &DictationState,
@@ -17,15 +18,111 @@ pub(super) fn run_session(
     if control.stop.load(Ordering::SeqCst) {
         return Ok(());
     }
+    let mut runtime = NativeSession {
+        app,
+        state,
+        id,
+        settings,
+        privacy,
+        control,
+    };
+    drive(&mut runtime, &mut decoder, &formatter, control, live, mode)
+}
+
+struct NativeSession<'a> {
+    app: &'a AppHandle,
+    state: &'a DictationState,
+    id: &'a str,
+    settings: &'a Value,
+    privacy: u64,
+    control: &'a Control,
+}
+impl NativeSession<'_> {
+    fn start(
+        &mut self,
+        sink: crate::audio::capture::Sink,
+        errors: crate::audio::capture::ErrorSink,
+    ) -> Result<(), String> {
+        self.state.capture.start_with_errors(
+            self.settings["microphoneId"]
+                .as_str()
+                .filter(|s| *s != "default")
+                .map(str::to_string),
+            sink,
+            errors,
+        )
+    }
+    fn stop(&mut self) {
+        self.state.capture.stop();
+    }
+    fn phase(&mut self, phase: Phase) {
+        self.state
+            .update(self.app, self.id, |s| s.snapshot.phase = phase);
+    }
+    fn audio(&mut self, sequence: u64, level: f32) {
+        let _ = self.app.emit(
+            "dictation-audio-level",
+            json!({"sessionId":self.id,"sequence":sequence,"level":level}),
+        );
+    }
+    fn preview(&mut self, text: &str) {
+        self.state
+            .update(self.app, self.id, |s| s.snapshot.partial_text = text.into());
+    }
+    fn error(&mut self, error: SessionError) {
+        self.state
+            .update(self.app, self.id, |s| s.snapshot.error = Some(error));
+    }
+    fn snapshot(&self) -> Result<Snapshot, String> {
+        self.state.snapshot()
+    }
+    fn commit(&mut self, text: &str) {
+        self.state.update(self.app, self.id, |s| {
+            if !self.control.cancel.load(Ordering::SeqCst) {
+                flow::commit(&mut s.snapshot, text);
+                s.last = s.snapshot.final_text.clone().unwrap_or_default();
+            }
+        });
+    }
+    fn deliver(&mut self) -> Result<(), String> {
+        deliver(self.app, self.state, self.id, self.settings, self.control)
+    }
+    fn save_history(&mut self) {
+        save_history(self.app, self.state, self.id, self.settings, self.privacy);
+    }
+}
+fn drive(
+    runtime: &mut NativeSession<'_>,
+    decoder: &mut impl Decode,
+    formatter: &formatting::Formatter,
+    control: &Arc<Control>,
+    live: bool,
+    mode: Mode,
+) -> Result<(), String> {
+    let result = drive_audio(runtime, decoder, formatter, control, live, mode);
+    runtime.stop();
+    // After capture has acknowledged stop, discarded queued blocks no longer
+    // belong to a live session (including cancellation and decoder failures).
+    control.queued.store(0, Ordering::SeqCst);
+    result
+}
+fn drive_audio(
+    runtime: &mut NativeSession<'_>,
+    decoder: &mut impl Decode,
+    formatter: &formatting::Formatter,
+    control: &Arc<Control>,
+    live: bool,
+    mode: Mode,
+) -> Result<(), String> {
+    if control.stop.load(Ordering::SeqCst) {
+        return Ok(());
+    }
     let (tx, rx) = mpsc::sync_channel::<Block>(1600);
     let sink = tx.clone();
+    let (error_tx, error_rx) = mpsc::sync_channel(1);
     let flags = control.clone();
-    let capture_timing = Measurement::start("capture.ready");
-    state.capture.start(
-        settings["microphoneId"]
-            .as_str()
-            .filter(|s| *s != "default")
-            .map(str::to_string),
+    let error_flags = control.clone();
+    runtime.start(
         Box::new(move |block| {
             let count = block.samples.len();
             let admitted = flags.admit(count);
@@ -40,9 +137,13 @@ pub(super) fn run_session(
                 flags.stop.store(true, Ordering::SeqCst);
             }
         }),
+        Box::new(move |error| {
+            error_flags.capture_failed.store(true, Ordering::SeqCst);
+            error_flags.stop.store(true, Ordering::SeqCst);
+            let _ = error_tx.try_send(error);
+        }),
     )?;
-    capture_timing.finish();
-    state.update(app, id, |inner| inner.snapshot.phase = Phase::Listening);
+    runtime.phase(Phase::Listening);
     let mut tx = Some(tx);
     let mut endpoint = endpoint::Endpoint::default();
     let mut sequence = 0;
@@ -51,13 +152,21 @@ pub(super) fn run_session(
     let mut failure = None;
     loop {
         if control.cancel.load(Ordering::SeqCst) {
-            state.capture.stop();
+            runtime.stop();
             return Ok(());
         }
+        if control.overflow.load(Ordering::SeqCst) && failure.is_none() {
+            failure = Some("Audio queue limit reached; only accepted audio was retained".into());
+        }
+        if let Ok(error) = error_rx.try_recv() {
+            runtime.error(SessionError::new("microphone_failed", error.clone()));
+            failure = Some(error);
+            control.stop.store(true, Ordering::SeqCst);
+        }
         if control.stop.load(Ordering::SeqCst) && tx.is_some() {
-            state.capture.stop();
+            runtime.stop();
             tx.take();
-            state.update(app, id, |inner| inner.snapshot.phase = Phase::Transcribing);
+            runtime.phase(Phase::Transcribing);
         }
         match rx.recv_timeout(std::time::Duration::from_millis(20)) {
             Ok(block) => {
@@ -65,26 +174,15 @@ pub(super) fn run_session(
                     .queued
                     .fetch_sub(block.samples.len(), Ordering::SeqCst);
                 sequence += 1;
-                if sequence % 100 == 0 && crate::diagnostics::enabled() {
-                    eprintln!(
-                        "swaraq-diagnostics {}",
-                        json!({"metric":"audio.queue","samples":control.queued.load(Ordering::SeqCst)})
-                    );
-                }
                 let now = std::time::Instant::now();
                 if last_audio.is_none_or(|last| now.duration_since(last).as_millis() >= 34) {
                     last_audio = Some(now);
-                    let _ = app.emit(
-                        "dictation-audio-level",
-                        json!({"sessionId":id,"sequence":sequence,"level":block.rms.clamp(0.,1.)}),
-                    );
+                    runtime.audio(sequence, block.rms.clamp(0., 1.));
                 }
                 if let Some(text) = decoder.preview(&block.samples)? {
                     if !text.is_empty() {
                         preview.push_str(&text);
-                        state.update(app, id, |inner| {
-                            inner.snapshot.partial_text = preview.clone()
-                        });
+                        runtime.preview(&preview);
                     }
                 }
                 let segments = endpoint.push(&block.samples, live);
@@ -96,31 +194,22 @@ pub(super) fn run_session(
                 }
                 for segment in segments {
                     finalize(
-                        app,
-                        state,
-                        id,
-                        settings,
-                        privacy,
+                        runtime,
                         control,
-                        &formatter,
-                        &mut decoder,
+                        formatter,
+                        decoder,
                         &segment,
                         live && failure.is_none(),
                         mode,
                     )?;
                     preview.clear();
-                    if state.snapshot()?.delivery.uncertain || state.snapshot()?.error.is_some() {
+                    if runtime.snapshot()?.delivery.uncertain || runtime.snapshot()?.error.is_some()
+                    {
                         failure = Some(
                             "Insertion stopped; retained text is available for recovery".into(),
                         );
                         control.stop.store(true, Ordering::SeqCst);
                     }
-                }
-                if endpoint.full() {
-                    failure = Some(
-                        "Speech segment reached 60 seconds; pause before starting again".into(),
-                    );
-                    control.stop.store(true, Ordering::SeqCst);
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => (),
@@ -130,17 +219,17 @@ pub(super) fn run_session(
     if control.overflow.load(Ordering::SeqCst) {
         failure = Some("Audio queue limit reached; only accepted audio was retained".into());
     }
+    if let Ok(error) = error_rx.try_recv() {
+        runtime.error(SessionError::new("microphone_failed", error.clone()));
+        failure = Some(error);
+    }
     if !control.cancel.load(Ordering::SeqCst) {
         if let Some(segment) = endpoint.finish() {
             finalize(
-                app,
-                state,
-                id,
-                settings,
-                privacy,
+                runtime,
                 control,
-                &formatter,
-                &mut decoder,
+                formatter,
+                decoder,
                 &segment,
                 failure.is_none(),
                 mode,
@@ -156,11 +245,7 @@ pub(super) fn run_session(
     Ok(())
 }
 fn finalize(
-    app: &AppHandle,
-    state: &DictationState,
-    id: &str,
-    settings: &Value,
-    privacy: u64,
+    runtime: &mut NativeSession<'_>,
     control: &Control,
     formatter: &formatting::Formatter,
     decoder: &mut impl Decode,
@@ -168,24 +253,14 @@ fn finalize(
     insert: bool,
     mode: Mode,
 ) -> Result<(), String> {
-    let phrase_timing = Measurement::start("phrase.delivery");
     let Some(text) = decoder::phrase(decoder, formatter, segment, &control.cancel)? else {
         return Ok(());
     };
-    state.update(app, id, |inner| {
-        if control.cancel.load(Ordering::SeqCst) {
-            return;
-        }
-        flow::commit(&mut inner.snapshot, &text);
-        inner.last = inner.snapshot.final_text.clone().unwrap_or_default();
-    });
-    if insert && mode == Mode::Dictation {
-        deliver(app, state, id, settings, control)?;
+    runtime.commit(&text);
+    if insert && mode == Mode::Dictation && !control.capture_failed.load(Ordering::SeqCst) {
+        runtime.deliver()?;
     }
-    if !control.cancel.load(Ordering::SeqCst) && state.snapshot()?.error.is_none() {
-        phrase_timing.finish();
-    }
-    save_history(app, state, id, settings, privacy);
+    runtime.save_history();
     Ok(())
 }
 pub(super) fn deliver(
@@ -228,6 +303,12 @@ fn save_history(app: &AppHandle, state: &DictationState, id: &str, settings: &Va
     };
     let outcome = if snapshot.outcome == Some(Outcome::Cancelled) {
         "cancelled"
+    } else if snapshot
+        .error
+        .as_ref()
+        .is_some_and(|e| e.code != "insertion_failed")
+    {
+        "failed"
     } else if snapshot.mode == Mode::Scratchpad {
         "scratchpad-ready"
     } else if snapshot.delivery.uncertain || snapshot.delivery.emitted_chars < text.chars().count()
@@ -286,7 +367,7 @@ pub(super) fn complete(
         inner.snapshot.partial_text.clear();
         inner.snapshot.delivery.active = false;
         inner.snapshot.delivery.retry_countdown = false;
-        if let Some(error) = failure {
+        if let Some(error) = failure.filter(|_| inner.snapshot.error.is_none()) {
             inner.snapshot.error = Some(SessionError::new("dictation_failed", error));
         }
         inner.snapshot.outcome = Some(flow::outcome(

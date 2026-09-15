@@ -1,6 +1,5 @@
 pub mod audio;
 mod dictation;
-mod diagnostics;
 mod history;
 pub mod hotkey;
 pub mod insertion;
@@ -12,7 +11,6 @@ mod tray;
 
 use dictation::DictationState;
 use tauri::Manager;
-use transcribe::ModelCache;
 use tray::{CloseAction, TrayAvailable};
 
 /// Watch the keyboard for the hold key and drive dictation from it.
@@ -23,9 +21,13 @@ use tray::{CloseAction, TrayAvailable};
 #[cfg(target_os = "linux")]
 fn start_hold_to_talk(app: tauri::AppHandle) {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    hotkey::listen(move |event| { let _ = tx.send(matches!(event, hotkey::HotkeyEvent::Pressed)); });
+    hotkey::listen(move |event| {
+        let _ = tx.send(matches!(event, hotkey::HotkeyEvent::Pressed));
+    });
     tauri::async_runtime::spawn(async move {
-        while let Some(pressed) = rx.recv().await { dictation::shortcut(app.clone(), pressed).await; }
+        while let Some(pressed) = rx.recv().await {
+            dictation::shortcut(app.clone(), pressed).await;
+        }
     });
 }
 
@@ -101,10 +103,6 @@ fn make_non_activating(hud: &tauri::WebviewWindow) {
     let _ = hud.set_focusable(false);
     match hud.gtk_window() {
         Ok(window) => {
-            if crate::diagnostics::enabled() {
-                use gtk::prelude::{ObjectExt, WidgetExt};
-                eprintln!("swaraq-diagnostics backend={}", window.display().type_().name());
-            }
             window.set_accept_focus(false);
             window.set_focus_on_map(false);
             window.set_type_hint(gtk::gdk::WindowTypeHint::Utility);
@@ -124,6 +122,7 @@ fn make_non_activating(hud: &tauri::WebviewWindow) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
     tauri::Builder::default()
         // Must be registered first so a second launch is routed here rather
         // than starting another copy of the app. This is what makes the GNOME
@@ -143,7 +142,6 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
-        .manage(ModelCache::default())
         .manage(DictationState::default())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
@@ -206,8 +204,6 @@ pub fn run() {
             transcribe::model_languages,
             transcribe::download_model,
             transcribe::delete_model,
-            transcribe::unload_model,
-            transcribe::transcribe,
             dictation::dictation_start,
             dictation::dictation_snapshot,
             dictation::dictation_copy,
@@ -219,20 +215,20 @@ pub fn run() {
             dictation::dictation_stop,
             dictation::dictation_cancel,
             dictation::insertion_capabilities,
-            dictation::insert_text,
-            dictation::selected_text,
-            dictation::replace_selection,
             dictation::input_access_status,
             dictation::grant_input_access,
             dictation::input_access_script,
             dictation::autostart_enabled,
             dictation::set_autostart,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
-                if !tray::exit_ready() { api.prevent_exit(); tray::quit(app); }
+                if !tray::exit_ready() {
+                    api.prevent_exit();
+                    tray::quit(app);
+                }
             }
         });
 }

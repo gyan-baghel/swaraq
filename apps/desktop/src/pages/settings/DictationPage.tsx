@@ -19,21 +19,36 @@ import {
 import { HOLD_KEY_LABELS, type AppSettings } from "../../types";
 
 export default function DictationPage() {
-  const { settings, update } = useApp();
+  const { settings, update, models } = useApp();
   const [live, setLive] = useState({
     available: false,
     reason: "Checking live delivery support…",
   });
   useEffect(() => {
-    void liveCapability()
-      .then(setLive)
-      .catch(() =>
-        setLive({
-          available: false,
-          reason: "Could not check live delivery support",
-        }),
-      );
-  }, []);
+    let disposed = false;
+    let sequence = 0;
+    const refresh = () => {
+      const request = ++sequence;
+      void liveCapability()
+        .then((value) => {
+          if (!disposed && request === sequence) setLive(value);
+        })
+        .catch(() => {
+          if (!disposed && request === sequence) {
+            setLive({
+              available: false,
+              reason: "Could not check live delivery support",
+            });
+          }
+        });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      disposed = true;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [settings.model, settings.insertMethod, models]);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   useEffect(() => {
     void insertionCapabilities()

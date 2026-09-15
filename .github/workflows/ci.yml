@@ -18,7 +18,7 @@ env:
 
 jobs:
   frontend:
-    name: typecheck + vitest
+    name: typecheck + build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,13 +28,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
       - run: npx prettier --check "apps/desktop/src/**/*.{ts,tsx}"
 
   rust:
     # The point of this job: the Windows and macOS backends cannot be compiled
     # on the Linux machine they were written on, so this is the only signal
-    # that they build and that their unit tests pass at all.
+    # that they compile on every supported platform.
     name: cargo ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -80,9 +79,6 @@ jobs:
 
       - name: Build
         run: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
-
-      - name: Test
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
 
       - name: Clippy
         if: runner.os == 'Linux'

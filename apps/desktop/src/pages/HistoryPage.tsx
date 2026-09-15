@@ -1,4 +1,3 @@
-import { useDiagnosticRender } from "../lib/diagnostics";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   ArrowLeft,
@@ -71,7 +70,7 @@ function clockTime(iso: string) {
 }
 
 export default function HistoryPage() {
-  useDiagnosticRender("render.history");
+
   const { history, settings } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");

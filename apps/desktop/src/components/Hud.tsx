@@ -1,5 +1,4 @@
 import { useSession, useAudioLevel } from "../hooks/useSession";
-import { useDiagnosticRender } from "../lib/diagnostics";
 import { useSettings } from "../hooks/useSettings";
 import { useAppearance } from "../hooks/useAppearance";
 
@@ -19,7 +18,7 @@ const TINT = {
 } as const;
 
 export default function Hud() {
-  useDiagnosticRender("render.hud");
+
   const { snapshot: state } = useSession();
   const level = useAudioLevel();
   const { settings } = useSettings();

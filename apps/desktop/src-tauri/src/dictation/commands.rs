@@ -39,32 +39,12 @@ pub fn microphone_test_stop(state: State<'_, DictationState>) {
 }
 
 // ---------------------------------------------------------------------------
-// Text insertion, exposed directly so the scratchpad can use it too
+// Text insertion capabilities for settings
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
 pub fn insertion_capabilities() -> Capabilities {
     insertion::detect().capabilities()
-}
-
-#[tauri::command]
-pub async fn insert_text(text: String, method: InsertMethod) -> Result<(), InsertError> {
-    let timing = Measurement::start("insertion");
-    let result = insertion::detect().insert(&text, method).await;
-    if result.is_ok() {
-        timing.finish();
-    }
-    result
-}
-
-#[tauri::command]
-pub async fn selected_text() -> Result<Option<String>, InsertError> {
-    insertion::detect().selected_text().await
-}
-
-#[tauri::command]
-pub async fn replace_selection(text: String) -> Result<(), InsertError> {
-    insertion::detect().replace_selection(&text).await
 }
 
 /// Whether Swaraq is set to launch at login.

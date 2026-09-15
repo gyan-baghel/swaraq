@@ -15,7 +15,6 @@ import {
   deleteModel,
   formatBytes,
   modelLanguages,
-  unloadModel,
 } from "../../services/transcription";
 import type { AppSettings } from "../../types";
 
@@ -41,12 +40,11 @@ export default function TranscriptionPage() {
   }, [settings.model]);
   const chooseModel = (model: string) => {
     update({ model });
-    void unloadModel().catch(() => undefined);
   };
   return (
     <SettingsSection
       title="Transcription"
-      description="Speech models run on this device. Only one is held in memory at a time — switching unloads the previous one."
+      description="Speech models run on this device. Model changes apply to your next dictation; an active dictation keeps its selected model."
     >
       <SettingsGroup label="Model">
         <Control
