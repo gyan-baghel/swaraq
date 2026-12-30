@@ -24,9 +24,10 @@ SOFTWARE.
 
 The MIT terms above cover Swaraq's own source code only.
 
-Speech model weights are NOT covered by this licence. They are downloaded at
-runtime rather than redistributed here, and are provided by NVIDIA under the
-NVIDIA Open Model License:
-https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+Speech model files are NOT covered by this licence. They are downloaded at
+runtime rather than redistributed here: TinyASR (Telegram) is Apache-2.0 and the
+bundled Silero VAD is MIT. The vendored tinyasr source (apps/lite/vendor/tinyasr)
+is Apache-2.0, with its own LICENSE file.
 
-Bundled third-party components keep their own licences. See THIRD_PARTY.md.
+Other third-party components keep their own licences. See the License section of
+README.md.

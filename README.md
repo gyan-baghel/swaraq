@@ -56,11 +56,40 @@ ideas that are not adopted are in [apps/lite/docs/Improvements.md](apps/lite/doc
 
 ## License
 
-The source code is MIT licensed; see [LICENSE](LICENSE).
+The source code is MIT licensed; see [LICENSE](LICENSE). This is an engineering summary, not legal
+advice. Licences below were read from each dependency's own metadata (`cargo metadata`, npm
+`package.json`, or the licence file shipped with the asset), not assumed.
 
-The speech model is **not** covered by it. TinyASR's code and weights are Apache-2.0, the bundled
-Silero VAD is MIT, and the training-data credit (YODAS v3, CC BY 3.0) must travel with any
-redistribution. Everything third-party, including every dependency's licence, is listed in
-[THIRD_PARTY.md](THIRD_PARTY.md).
+**Speech model, licensed separately.** The model files are not in this repository. They are
+downloaded at runtime (the `hi-mr-ur` pack, about 32 MB), pinned to a fixed upstream commit and
+checked against a SHA-256 before use.
+
+| Component                                                                                                           | Licence    |
+| ------------------------------------------------------------------------------------------------------------------- | ---------- |
+| [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) models (Telegram), pack `hi-mr-ur`                      | Apache-2.0 |
+| [Silero VAD](https://github.com/snakers4/silero-vad), shipped inside the TinyASR download                           | MIT        |
+| [tinyasr](https://github.com/dkaraush/tinyasr) inference library, vendored unmodified in `apps/lite/vendor/tinyasr` | Apache-2.0 |
+
+**Training-data credit.** Upstream states the TinyASR models were trained primarily on
+[YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet), a corpus of Creative
+Commons-licensed YouTube audio under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). That
+credit must travel with any redistribution of the models; see the dataset card and upstream's README.
+
+The crates.io release of `tinyasr` (0.1.0) predates the move from GPL-3.0 to Apache-2.0 and must not
+be used, which is why the source is vendored from a commit on or after `ded454f`.
+
+**Rust dependencies** (`apps/lite`, 211 crates in the tree, almost all `MIT OR Apache-2.0`). The
+direct ones: `cpal` (Apache-2.0), `rubato` and `audioadapter-buffers` (MIT OR Apache-2.0), `hound`
+(Apache-2.0), `ureq` and `rustls` (MIT OR Apache-2.0; Apache-2.0 OR ISC OR MIT), `zbus` on Linux
+(MIT), `windows-sys` on Windows (MIT OR Apache-2.0), and `sha2`, `flate2`, `serde`, `toml`, `log`,
+`thiserror`, `dirs` (all MIT OR Apache-2.0). Worth knowing: `ring` is `Apache-2.0 AND ISC`;
+`webpki-roots` (root certificates, data) is CDLA-Permissive-2.0; `option-ext`, pulled in by `dirs`,
+is **MPL-2.0**, a file-level licence satisfied by leaving that crate unmodified; and `r-efi` offers an
+LGPL option beside MIT and Apache-2.0, of which we use MIT.
+
+**Website** (`apps/web`): Astro (MIT), Tailwind CSS (MIT) and Lucide icons (ISC). The
+[Figtree](https://github.com/erikdkennedy/figtree) typeface is under the
+[SIL Open Font License 1.1](apps/web/public/fonts/Figtree/OFL.txt), whose text ships beside the font
+files in `apps/web/public/fonts/Figtree/`.
 
 Security reports: see [SECURITY.md](SECURITY.md).

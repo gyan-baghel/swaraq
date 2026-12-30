@@ -1003,7 +1003,7 @@ Ordered roughly by how much they could change the plan.
 | 6   | **No language auto-detect**           | One language per session. `tinylid` could detect it, but only from audio already spoken                                                                                                                           | Decide after M2; a hotkey per language is the simple alternative                                          |
 | 7   | **Overlay on GNOME Wayland**          | A non-focusable always-on-top window may not be possible for a plain client                                                                                                                                       | Spike in M3; tray tooltip text is the fallback                                                            |
 | 8   | **Upstream stability**                | The project is days old, was GPL until 2026-12-29, and is not yet on crates.io under Apache-2.0                                                                                                                   | Pin the commit; watch the relicense and releases                                                          |
-| 9   | **Training-data attribution**         | YODAS v3 is CC BY 3.0                                                                                                                                                                                             | Carry upstream's attribution in `THIRD_PARTY.md`                                                          |
+| 9   | **Training-data attribution**         | YODAS v3 is CC BY 3.0                                                                                                                                                                                             | Attribution is carried in the root README's License section                                               |
 | 10  | **Microphone start latency**          | Audio is buffered from key down, so only the device's own start-up time can clip speech                                                                                                                           | Measured in M1: 45–60 ms to open, first audio 22–61 ms after play, on one machine. Repeat on others       |
 | 11  | **macOS main-thread requirement**     | `enigo` may need the main thread, which conflicts with a separate inserter thread                                                                                                                                 | Check in M5 (unverified, from memory)                                                                     |
 | 12  | **Two copies of `tinyasr`**           | Lite and the desktop app each vendor TinyASR, so they can end up on different commits                                                                                                                             | Each `VENDORED.md` records its commit; check both when bumping (see Reuse)                                |
@@ -1180,7 +1180,7 @@ used from this development machine, so code could not even be compile-checked. I
 - CI builds and tests on Linux, Windows and macOS.
 - A size gate fails the build if the stripped binary exceeds the agreed ceiling.
 - Prebuilt binaries and, for Linux, at least one package format.
-- `THIRD_PARTY.md` lists TinyASR, Silero VAD, and the training-data attribution.
+- The release ships a notice file with the TinyASR, Silero VAD and training-data attributions (the repository's own are in the root README's License section).
 
 ## Decision log
 

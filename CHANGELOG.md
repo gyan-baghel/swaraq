@@ -34,7 +34,7 @@ All notable changes to Swaraq are recorded here. This project adheres to
   the app's palette.
 - Third-party notices in Settings → About, and the NVIDIA Open Model License is
   now stated before a model download begins.
-- `SECURITY.md` and `THIRD_PARTY.md`.
+- `SECURITY.md`; third-party notices (now in the License section of `README.md`).
 
 ### Changed in the desktop app, before its removal
 

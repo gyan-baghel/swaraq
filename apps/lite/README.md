@@ -168,7 +168,7 @@ that nobody can build or run is worse than none.
   is about 2 GB; cargo would clone all of it. Vendor the source instead.
 - **Silero VAD**, which ships with the models, is MIT.
 - TinyASR's training data includes YODAS v3, which is CC BY 3.0. Upstream points to the dataset card
-  for attribution, and we will carry that attribution in `THIRD_PARTY.md`.
+  for attribution, and we carry that attribution in the License section of the root `README.md`.
 
 This is an engineering summary, not legal advice.
 
@@ -327,7 +327,7 @@ from least to most work:
 
 What every option shares: the 32 MB language model is **downloaded on first run** (checksum-verified),
 not shipped inside the file, so the program itself is about 7 MB. The TinyASR and Silero licences and
-the training-data credit must travel with any release (`THIRD_PARTY.md`, not written yet), and a
+the training-data credit must travel with any release (the root `README.md`'s License section covers them for the repository, but a binary release also needs them shipped alongside it), and a
 release should carry a checksum people can verify. This has been tested only on GNOME 51 on Fedora, so
 anything shared beyond that should say so.
 
