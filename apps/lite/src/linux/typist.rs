@@ -7,6 +7,7 @@
 use super::portal::{self, DEST, PATH, options, portal_error, request};
 use crate::config::PasteKey;
 use crate::error::{Error, Result};
+use crate::platform::Inserter;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -292,6 +293,12 @@ impl Typist {
 
 /// Follow clipboard ownership. When someone else copies text, read it straight away, so it can be
 /// put back after a dictation.
+impl Inserter for Typist {
+    fn paste(&self, text: &str, delay: Duration, key: PasteKey, restore: bool) -> Result<()> {
+        Typist::paste(self, text, delay, key, restore)
+    }
+}
+
 fn spawn_owner_thread(
     conn: Connection,
     session: OwnedObjectPath,

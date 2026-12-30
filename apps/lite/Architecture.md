@@ -624,27 +624,27 @@ hand.
 Versions are given only where the desktop app already pins them and has built with them. Everything
 else is a candidate until its spike passes.
 
-| Concern              | Choice                                                                                               | Alternatives considered                                        | Reasoning                                                                                                                                               |
-| -------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Language             | Rust, edition 2024                                                                                   | —                                                              | TinyASR requires edition 2024, so a stable toolchain from 1.85                                                                                          |
-| ASR                  | `tinyasr` (vendored)                                                                                 | `parakeet-rs` + `ort`; `whisper.cpp` bindings                  | The whole point of this app; no runtime dependencies                                                                                                    |
-| Audio                | `cpal` 0.18 (built, M1; ALSA backend on Linux)                                                       | `rodio` (playback-oriented), `pipewire` bindings               | Cross-platform. On Linux it links `libasound`, which PipeWire and PulseAudio systems serve through their ALSA plugins                                   |
-| Resampling           | `rubato` 5 with `audioadapter-buffers` (built, M1)                                                   | `rubato` 0.16 (what the desktop app pins); hand-written linear | Fixed ratio, so the FFT resampler; `process_all` converts a whole recording in one call. Version 5 because this crate is independent of the desktop pin |
-| Hotkey (Linux)       | GlobalShortcuts portal through `zbus` (spiked on GNOME); `evdev` 0.13 as the fallback                | X11 grabs, compositor shortcuts                                | The portal needs no device access; `evdev` sees key release on Wayland and X11 alike, below the compositor                                              |
-| Hotkey (Win, mac)    | `windows` crate hook, `core-graphics` event tap, or `rdev`                                           | `global-hotkey` (no release)                                   | To be chosen in M4 and M5                                                                                                                               |
-| Insertion (Linux)    | RemoteDesktop and Clipboard portals through `zbus` (spiked on GNOME); `evdev` uinput as the fallback | `ydotool`, `wtype` as subprocesses                             | No subprocess dependence; the permission is stored once and reported clearly                                                                            |
-| Insertion (Win, mac) | `enigo` 0.6                                                                                          | raw `SendInput` / CGEvent                                      | Already works in the desktop app                                                                                                                        |
-| Clipboard            | `arboard` 3                                                                                          | `wl-clipboard-rs`, shelling out                                | Already used; Wayland behaviour to be tested                                                                                                            |
-| Tray (Linux)         | `ksni` (candidate)                                                                                   | `tray-icon`                                                    | `tray-icon` needs GTK on Linux, which defeats the purpose                                                                                               |
-| Tray (Win, mac)      | `tray-icon` (candidate)                                                                              | `trayicon-rs`                                                  | Maintained by the Tauri team                                                                                                                            |
-| D-Bus                | `zbus` 5                                                                                             | `dbus` (links libdbus)                                         | Pure Rust; already in the desktop tree                                                                                                                  |
-| HTTP                 | `ureq` 3 with rustls on the `ring` provider (built, M0)                                              | `reqwest` + `tokio`; rustls on `aws-lc-rs`                     | No async runtime; `ring` avoids cmake and a bigger binary                                                                                               |
-| WAV files            | `hound` (built, M0)                                                                                  | hand-written parser                                            | Small, handles 16/24/32-bit and float                                                                                                                   |
-| Hashing, gzip        | `sha2` 0.10, `flate2`                                                                                | —                                                              | Same as the desktop app                                                                                                                                 |
-| Config               | `serde` + `toml`                                                                                     | JSON, hand-rolled                                              | Human-editable, comments allowed                                                                                                                        |
-| Errors               | `thiserror` for modules, a single top-level error for the binary                                     | `anyhow` everywhere                                            | Typed errors where callers branch on them                                                                                                               |
-| Logging              | `log` + a minimal logger                                                                             | `tracing`                                                      | Fewer dependencies; no structured spans needed                                                                                                          |
-| Concurrency          | `std::thread`, `std::sync::mpsc` or bounded channels                                                 | `tokio`                                                        | Nothing here benefits from async                                                                                                                        |
+| Concern              | Choice                                                                                                | Alternatives considered                                        | Reasoning                                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Language             | Rust, edition 2024                                                                                    | —                                                              | TinyASR requires edition 2024, so a stable toolchain from 1.85                                                                                          |
+| ASR                  | `tinyasr` (vendored)                                                                                  | `parakeet-rs` + `ort`; `whisper.cpp` bindings                  | The whole point of this app; no runtime dependencies                                                                                                    |
+| Audio                | `cpal` 0.18 (built, M1; ALSA backend on Linux)                                                        | `rodio` (playback-oriented), `pipewire` bindings               | Cross-platform. On Linux it links `libasound`, which PipeWire and PulseAudio systems serve through their ALSA plugins                                   |
+| Resampling           | `rubato` 5 with `audioadapter-buffers` (built, M1)                                                    | `rubato` 0.16 (what the desktop app pins); hand-written linear | Fixed ratio, so the FFT resampler; `process_all` converts a whole recording in one call. Version 5 because this crate is independent of the desktop pin |
+| Hotkey (Linux)       | GlobalShortcuts portal through `zbus` (spiked on GNOME); `evdev` 0.13 as the fallback                 | X11 grabs, compositor shortcuts                                | The portal needs no device access; `evdev` sees key release on Wayland and X11 alike, below the compositor                                              |
+| Hotkey (Win, mac)    | `windows` crate hook, `core-graphics` event tap, or `rdev`                                            | `global-hotkey` (no release)                                   | To be chosen in M4 and M5                                                                                                                               |
+| Insertion (Linux)    | RemoteDesktop and Clipboard portals through `zbus` (spiked on GNOME); `evdev` uinput as the fallback  | `ydotool`, `wtype` as subprocesses                             | No subprocess dependence; the permission is stored once and reported clearly                                                                            |
+| Insertion (Win, mac) | `enigo` 0.6                                                                                           | raw `SendInput` / CGEvent                                      | Already works in the desktop app                                                                                                                        |
+| Clipboard            | `arboard` 3                                                                                           | `wl-clipboard-rs`, shelling out                                | Already used; Wayland behaviour to be tested                                                                                                            |
+| Tray (Linux)         | Hand-written StatusNotifierItem and dbusmenu on `zbus` (built)                                        | `tray-icon`                                                    | `tray-icon` needs GTK on Linux, which defeats the purpose                                                                                               |
+| Tray (Win, mac)      | Windows: `Shell_NotifyIconW` through `windows-sys` (built, never run); macOS: `tray-icon` (candidate) | `trayicon-rs`                                                  | Maintained by the Tauri team                                                                                                                            |
+| D-Bus                | `zbus` 5                                                                                              | `dbus` (links libdbus)                                         | Pure Rust; already in the desktop tree                                                                                                                  |
+| HTTP                 | `ureq` 3 with rustls on the `ring` provider (built, M0)                                               | `reqwest` + `tokio`; rustls on `aws-lc-rs`                     | No async runtime; `ring` avoids cmake and a bigger binary                                                                                               |
+| WAV files            | `hound` (built, M0)                                                                                   | hand-written parser                                            | Small, handles 16/24/32-bit and float                                                                                                                   |
+| Hashing, gzip        | `sha2` 0.10, `flate2`                                                                                 | —                                                              | Same as the desktop app                                                                                                                                 |
+| Config               | `serde` + `toml`                                                                                      | JSON, hand-rolled                                              | Human-editable, comments allowed                                                                                                                        |
+| Errors               | `thiserror` for modules, a single top-level error for the binary                                      | `anyhow` everywhere                                            | Typed errors where callers branch on them                                                                                                               |
+| Logging              | `log` + a minimal logger                                                                              | `tracing`                                                      | Fewer dependencies; no structured spans needed                                                                                                          |
+| Concurrency          | `std::thread`, `std::sync::mpsc` or bounded channels                                                  | `tokio`                                                        | Nothing here benefits from async                                                                                                                        |
 
 ### Build profile
 
@@ -675,21 +675,27 @@ apps/lite/
     ├── error.rs                ✔ one error type for the crate
     ├── paths.rs                ✔ data directory
     ├── config.rs               ✔ config.toml: load, validate, defaults
-    ├── hold.rs                 ✔ press/release state machine with the release watchdog (pure, unit-tested)
+    ├── hold.rs                 ✔ press/release state machine with the release watchdog, and per-press edge detection (pure, unit-tested)
+    ├── platform.rs             ✔ the seam: Hotkey, Event, Status, and the Inserter and Ui traits a platform supplies
+    ├── daemon.rs               ✔ the dictation loop, written once for every platform: hold, cancel, language, worker thread
+    ├── state.rs                ✔ state.toml: the language picked at run time (never rewrites config.toml)
+    ├── triggers.rs             ✔ shortcut syntax, key-chord tracking and text-to-keystrokes, pure so Linux tests them (used by Windows)
     ├── logging.rs              ✔ tiny stderr logger, level from SWARAQ_LOG
     ├── audio/
     │   ├── mod.rs              ✔ WAV reading and writing
     │   ├── capture.rs          ✔ cpal stream, downmix, capped buffer, start-up timing
     │   └── resample.rs         ✔ rubato wrapper, whole recording to 16 kHz mono
-    ├── app.rs                  ✔ Linux daemon: event loop, worker thread, `setup`, `doctor`, `insert-test`
-    ├── state.rs                state.toml: choices made from the tray (not built; needs a tray)
+    ├── app.rs                  ✔ Linux commands: `run`, `setup`, `doctor`, `insert-test`
     ├── linux/                  ✔ Linux desktop plumbing, all through D-Bus portals (zbus)
     │   ├── portal.rs           ✔ connect and register, Request/Response helper
-    │   ├── shortcuts.rs        ✔ GlobalShortcuts portal: hold-to-talk key events
+    │   ├── shortcuts.rs        ✔ GlobalShortcuts portal: the four shortcuts as platform events
+    │   ├── tray.rs             ✔ StatusNotifierItem icon plus dbusmenu menu (language, Quit), written on zbus
+    │   ├── mod.rs              ✔ `start()` returns a platform::Session
     │   ├── typist.rs           ✔ RemoteDesktop + Clipboard portals: set clipboard, press Ctrl+V, saved permission
     │   ├── notify.rs           ✔ desktop notifications
     │   ├── settings.rs         ✔ key-repeat settings used by the release watchdog
     │   └── desktop.rs          ✔ .desktop entry and autostart
+    ├── windows/                ✔ compiles, never run: hotkey hook, SendInput typing, tray, autostart, commands
     ├── asr/
     │   ├── mod.rs              ✔
     │   ├── engine.rs           ✔ the only module that imports tinyasr; takes a ModelInput
@@ -1082,8 +1088,10 @@ RemoteDesktop and Clipboard portals (Ctrl+V, or Ctrl+Shift+V for terminals), a r
 short-tap discard, TOML config, `setup`, `doctor`, `insert-test`, notifications, an optional
 autostart entry. Audio is captured from key down while the model loads in a worker thread.
 
-Added after the first live test, and **tried by the owner on GNOME Wayland:** a second shortcut
-(`terminal_trigger`, Ctrl+Alt+Shift+Space) that pastes with Ctrl+Shift+V, and clipboard restore.
+Added after the first live test, all **tried by the owner on GNOME Wayland:** a second shortcut
+(`terminal_trigger`, Ctrl+Alt+Shift+Space) that pastes with Ctrl+Shift+V; clipboard restore; a
+**cancel key** (Ctrl+Alt+Esc) that drops the recording or the dictation still being recognised; and a
+**language key** (Ctrl+Alt+L) that cycles Hindi, Marathi, Urdu without reloading the model.
 
 Clipboard restore needed a design change found only by testing. Reading the clipboard when a
 dictation starts (`SelectionRead`) returned stale or empty data on GNOME 51. What works: listen for
@@ -1092,14 +1100,31 @@ memory; after a dictation, put that text back (or, if our own text is still on t
 text we set). Non-text content and anything marked as a password-manager secret is not kept. Reads
 from `wl-copy` returned nothing, which is a quirk of that tool; real application copies work.
 
-Not built: tray icon (GNOME has none by default), first-run download from a tray (`setup` does it from
-the terminal), the optional cancel key, "Copy last dictation", the `evdev` and
-`uinput` fallbacks, language switching while running, `state.toml`.
+**Cancel** is a counter, not an interrupt: pressing it bumps an epoch, and the worker checks the epoch
+before decoding and again before inserting. A decode that has already started finishes (under half a
+second for a typical dictation) and its result is dropped.
+
+**The tray** is a StatusNotifierItem and a dbusmenu menu written directly on `zbus` (about 400 lines;
+`ksni` would have pulled in a second async runtime). It lists the pack's languages as radio items and
+Quit, and its icon follows the status (loading, ready, listening, recognising). Plain GNOME has no
+tray host, so this was verified against a **stand-in host**: a script that owns
+`org.kde.StatusNotifierWatcher`, accepts the registration, reads every icon property and the menu
+layout, clicks Marathi (the daemon switched and wrote `state.toml`) and clicks Quit (the daemon exited
+cleanly). Nobody has seen the icon drawn. The daemon registers again whenever the watcher appears,
+so enabling the AppIndicator extension later shows it.
+
+**One loop for every platform.** `daemon.rs` takes a `platform::Session` (an event channel, an
+`Inserter`, a `Ui`) and knows nothing of D-Bus or Win32. A platform reports shortcuts, tray clicks and
+Quit as `Event`s on one channel.
+
+Not built: first-run download from a tray (`setup` does it from the terminal), "Copy last dictation",
+the `evdev` and `uinput` fallbacks.
 
 What was shown live, on one machine (GNOME Shell 51.2, Wayland): `doctor` all green; three
 dictations of 5.5–6.8 s were each recognised in 0.29–0.42 s and inserted about 0.1 s later, and the
 text was correct; with the permissions saved, the daemon was ready 0.42 s after start. **Not
-verified live:** the release watchdog and short-tap discard (unit-tested only), terminals, Qt,
+verified live:** the release watchdog and short-tap discard (unit-tested only), the tray on a real
+desktop, Qt,
 browsers, Electron, KDE, X11, a bare-key trigger such as F9, permissions across a reboot, Marathi
 and Urdu.
 
@@ -1118,10 +1143,26 @@ and Urdu.
 
 ### M4 — Windows
 
+**Status (2026-12-30): written and compiling; never run.** `cargo check` and `clippy` pass for
+`x86_64-pc-windows-gnu` and the crate links into a 4.9 MB `.exe`, but there was no Windows machine.
+Unit-tested on Linux: shortcut parsing, the key-chord tracker (hold, repeat, modifier-first release,
+exact-modifier matching, cancel while talking), and conversion of text into UTF-16 keystrokes.
+**Unverified:** the keyboard hook, `SendInput` typing, the tray window and menu, balloons, registry
+autostart, console handling, and microphone capture through WASAPI.
+
+Design: a `WH_KEYBOARD_LL` hook (not `RegisterHotKey`, which never reports a release), so no
+watchdog; the main key is swallowed while the chord is down; text is typed as `KEYEVENTF_UNICODE`
+keystrokes in batches, after waiting up to 1.5 s for the modifiers to be released, so the clipboard
+is untouched and `paste` and `restore_clipboard` do not apply; typing into an administrator window
+fails unless Swaraq Lite is also elevated; `tray = false` on Windows also silences balloons.
+
 - Low-level hook for hold-to-talk, Unicode typing, tray.
 - Accepted on Windows 11 with Hindi text typed into Notepad, a browser and a terminal.
 
 ### M5 — macOS
+
+**Status: not started.** The macOS toolchain (SDK headers for CoreAudio and the event tap) cannot be
+used from this development machine, so code could not even be compile-checked. It waits for a Mac.
 
 - Event tap, Input Monitoring and Accessibility handling, menu-bar item.
 - Accepted on a current macOS with the permission prompts handled clearly when denied.
@@ -1155,6 +1196,12 @@ Decisions made so far, so they are not relitigated without new information.
 | 2026-12-30 | The clipboard is never written when it holds data we cannot restore; keep the last dictation in memory only                   | Resolves the "do not touch" versus "copy instead" contradiction without storing transcripts                                                                                                                                                        |
 | 2026-12-30 | First run is driven from the tray, with consent before the download                                                           | A tray app has no terminal; the download is the only network request                                                                                                                                                                               |
 | 2026-12-30 | Tray choices go in a separate `state.toml`, not `config.toml`                                                                 | Never rewrite a file the user hand-edited                                                                                                                                                                                                          |
+| 2026-12-30 | `daemon.rs` is platform-neutral; a platform supplies a `Session` of events, an `Inserter` and a `Ui`                          | Cancel, language switching and the tray are written once. Windows was added without touching the Linux code                                                                                                                                        |
+| 2026-12-30 | The tray is hand-written on `zbus`, not `ksni`                                                                                | `ksni` needs a second async runtime (tokio) beside `zbus`'s `async-io`; the protocol is two small interfaces                                                                                                                                       |
+| 2026-12-30 | Cancel drops the result instead of interrupting the decode                                                                    | A decode is under half a second; interrupting TinyASR mid-job would need changes to the vendored crate                                                                                                                                             |
+| 2026-12-30 | Clipboard restore reads when others copy, not when we paste                                                                   | `SelectionRead` at paste time was stale or empty on GNOME 51; reading at the `SelectionOwnerChanged` signal worked                                                                                                                                 |
+| 2026-12-30 | Windows uses a keyboard hook and typed Unicode, not `RegisterHotKey` and the clipboard                                        | The hook reports releases, so no watchdog; typing leaves the clipboard alone. Never run on Windows                                                                                                                                                 |
+| 2026-12-30 | macOS is not written until it can be compiled                                                                                 | Unbuildable, unrunnable code from this machine would be a liability                                                                                                                                                                                |
 | 2026-12-30 | Launch-at-login is out of M2                                                                                                  | Separate per-platform work; tracked as I-13                                                                                                                                                                                                        |
 | 2026-12-30 | ~~One shared `vendor/tinyasr` at the repo root~~ **Superseded the same day**                                                  | The owner asked for Swaraq Lite to be independent of the other apps                                                                                                                                                                                |
 | 2026-12-30 | Swaraq Lite is its own Cargo workspace with its own vendored `tinyasr`; no dependency outside `apps/lite`                     | Changing one app can never break the other; the cost is a second copy of about 800 KB                                                                                                                                                              |

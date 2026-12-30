@@ -66,6 +66,23 @@ impl Engine {
         self.language
     }
 
+    /// Switch language. The models stay loaded, so this costs nothing.
+    pub fn set_language(&mut self, pack: &Pack, language: &str) -> Result<()> {
+        self.language = pack
+            .language_code(language)
+            .ok_or_else(|| Error::UnknownLanguage {
+                language: language.to_string(),
+                pack: pack.id.to_string(),
+                available: pack
+                    .languages
+                    .iter()
+                    .map(|(_, code)| *code)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            })?;
+        Ok(())
+    }
+
     /// Decode a whole recording (16 kHz, mono, `f32` in -1..1) with full context.
     pub fn transcribe(&self, samples: &[f32]) -> Result<String> {
         check(samples)?;

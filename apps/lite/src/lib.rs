@@ -10,11 +10,17 @@ pub mod asr;
 pub mod audio;
 pub mod cli;
 pub mod config;
+pub mod daemon;
 pub mod error;
 pub mod hold;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod logging;
 pub mod paths;
+pub mod platform;
+pub mod state;
+pub mod triggers;
+#[cfg(windows)]
+pub mod windows;
 
 pub use error::{Error, Result};

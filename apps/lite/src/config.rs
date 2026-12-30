@@ -35,6 +35,12 @@ pub struct Config {
     pub terminal_trigger: String,
     /// Put the previous clipboard text back after pasting.
     pub restore_clipboard: bool,
+    /// Throws away the recording or dictation in progress. Empty turns it off.
+    pub cancel_trigger: String,
+    /// Switches to the next language of the pack. Empty turns it off.
+    pub language_trigger: String,
+    /// Show a status icon with a language menu, where the desktop has a tray.
+    pub tray: bool,
     /// Presses shorter than this are treated as accidents and discarded.
     pub min_hold_ms: u64,
     /// Longest recording, in seconds.
@@ -54,6 +60,9 @@ impl Default for Config {
             paste: PasteKey::CtrlV,
             terminal_trigger: "CTRL+ALT+SHIFT+space".into(),
             restore_clipboard: true,
+            cancel_trigger: "CTRL+ALT+Escape".into(),
+            language_trigger: "CTRL+ALT+L".into(),
+            tray: true,
             min_hold_ms: 300,
             max_seconds: 120,
             paste_delay_ms: 100,
@@ -84,6 +93,16 @@ terminal_trigger = "CTRL+ALT+SHIFT+space"
 # After pasting, put back whatever text was on the clipboard before. Images and other non-text
 # clipboard contents cannot be restored; the dictated text stays there in that case.
 restore_clipboard = true
+
+# Throws away what is being recorded or recognised, so nothing is pasted. "" turns it off.
+cancel_trigger = "CTRL+ALT+Escape"
+
+# Switches to the next language of the pack (Hindi, Marathi, Urdu) while running. The choice is
+# remembered. "" turns it off.
+language_trigger = "CTRL+ALT+L"
+
+# A status icon with a language menu and Quit. GNOME shows it only with the AppIndicator extension.
+tray = true
 
 # Presses shorter than this many milliseconds are ignored.
 min_hold_ms = 300
@@ -143,13 +162,18 @@ impl Config {
         if self.trigger.trim().is_empty() {
             return Err("`trigger` must not be empty".into());
         }
-        if !self.terminal_trigger.trim().is_empty()
-            && self
-                .terminal_trigger
-                .trim()
-                .eq_ignore_ascii_case(self.trigger.trim())
-        {
-            return Err("`terminal_trigger` must differ from `trigger`".into());
+        let all = [
+            ("trigger", &self.trigger),
+            ("terminal_trigger", &self.terminal_trigger),
+            ("cancel_trigger", &self.cancel_trigger),
+            ("language_trigger", &self.language_trigger),
+        ];
+        for (n, (name, a)) in all.iter().enumerate() {
+            for (other, b) in &all[n + 1..] {
+                if !a.trim().is_empty() && a.trim().eq_ignore_ascii_case(b.trim()) {
+                    return Err(format!("`{name}` and `{other}` must differ"));
+                }
+            }
         }
         if self.min_hold_ms > 5_000 {
             return Err("`min_hold_ms` must be at most 5000".into());
@@ -200,6 +224,7 @@ mod tests {
             "min_hold_ms = 60000",
             "trigger = \"\"",
             "terminal_trigger = \"ctrl+alt+SPACE\"\ntrigger = \"CTRL+ALT+space\"",
+            "cancel_trigger = \"CTRL+ALT+L\"",
         ] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }

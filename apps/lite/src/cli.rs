@@ -511,7 +511,7 @@ fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
         i += 1;
     }
     match args[0].as_str() {
-        "run" if words.is_empty() => app::run(app::load_config(language)?)?,
+        "run" if words.is_empty() => app::run(language)?,
         "setup" if words.is_empty() => app::setup(yes, autostart)?,
         "doctor" if words.is_empty() => app::doctor()?,
         "insert-test" if words.len() <= 1 => {
@@ -523,10 +523,59 @@ fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
     Ok(())
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
+    use crate::windows::commands;
+    let rest = &args[1..];
+    let mut language = None;
+    let mut yes = false;
+    let mut autostart: Option<bool> = None;
+    let mut seconds = 4u64;
+    let mut words: Vec<&str> = Vec::new();
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--language" => {
+                i += 1;
+                language = Some(
+                    rest.get(i)
+                        .ok_or_else(|| usage("`--language` needs a value"))?
+                        .as_str(),
+                );
+            }
+            "--seconds" => {
+                i += 1;
+                seconds = rest
+                    .get(i)
+                    .and_then(|v| v.parse().ok())
+                    .filter(|s| (1..=60).contains(s))
+                    .ok_or_else(|| usage("`--seconds` must be between 1 and 60"))?;
+            }
+            "--yes" | "-y" => yes = true,
+            "--autostart" => autostart = Some(true),
+            "--no-autostart" => autostart = Some(false),
+            flag if flag.starts_with('-') => return Err(usage(format!("unknown option `{flag}`"))),
+            word => words.push(word),
+        }
+        i += 1;
+    }
+    match args[0].as_str() {
+        "run" if words.is_empty() => commands::run(language)?,
+        "setup" if words.is_empty() => commands::setup(yes, autostart)?,
+        "doctor" if words.is_empty() => commands::doctor()?,
+        "insert-test" if words.len() <= 1 => {
+            let config = commands::load_config(language)?;
+            commands::insert_test(&config, words.first().copied(), seconds)?;
+        }
+        other => return Err(usage(format!("unexpected arguments for `{other}`"))),
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
     Err(Failure::Error(Error::Other(format!(
-        "`{}` is only available on Linux for now (Windows and macOS are planned)",
+        "`{}` is only available on Linux and Windows for now (macOS is planned)",
         args[0]
     ))))
 }

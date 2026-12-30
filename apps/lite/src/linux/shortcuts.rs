@@ -5,8 +5,9 @@
 
 use super::portal::{self, DEST, PATH, options, portal_error, request};
 use crate::error::{Error, Result};
+use crate::platform::{Event, Hotkey, KeyEvent};
 use std::collections::HashMap;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
@@ -14,35 +15,27 @@ use zbus::message::Type;
 use zbus::zvariant::{ObjectPath, Value};
 
 const IFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
-/// The main hold-to-talk shortcut.
-pub const HOLD_TO_TALK: &str = "hold-to-talk";
-/// The same, but the text is pasted with Ctrl+Shift+V for terminals.
-pub const HOLD_TERMINAL: &str = "hold-to-talk-terminal";
-
 /// One shortcut to ask the desktop for.
 #[derive(Debug, Clone, Copy)]
 pub struct Binding<'a> {
-    pub id: &'static str,
+    pub hotkey: Hotkey,
     pub description: &'static str,
     pub suggestion: &'a str,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KeyEvent {
-    Activated(Instant),
-    Deactivated(Instant),
+impl Binding<'_> {
+    fn id(&self) -> &'static str {
+        id_of(self.hotkey)
+    }
 }
 
-pub struct Shortcuts {
-    /// What the desktop says each shortcut is now, by id, e.g. `Press <Control><Alt>space`.
-    pub triggers: HashMap<String, String>,
-    /// Press and release events, tagged with the shortcut's id.
-    pub events: Receiver<(&'static str, KeyEvent)>,
-}
-
-impl Shortcuts {
-    pub fn trigger(&self, id: &str) -> &str {
-        self.triggers.get(id).map_or("", String::as_str)
+/// The id the desktop knows a shortcut by. The desktop remembers these, so they must never change.
+fn id_of(hotkey: Hotkey) -> &'static str {
+    match hotkey {
+        Hotkey::Talk => "hold-to-talk",
+        Hotkey::TalkTerminal => "hold-to-talk-terminal",
+        Hotkey::Cancel => "cancel",
+        Hotkey::NextLanguage => "next-language",
     }
 }
 
@@ -50,7 +43,13 @@ impl Shortcuts {
 ///
 /// The first time, the desktop shows an approval dialog, so this can take as long as the user does;
 /// after that it answers at once.
-pub fn bind(conn: &Connection, bindings: &[Binding<'_>], wait: Duration) -> Result<Shortcuts> {
+/// Returns what the desktop says each shortcut is now. Events are sent to `events` from then on.
+pub fn bind(
+    conn: &Connection,
+    bindings: &[Binding<'_>],
+    wait: Duration,
+    events: Sender<Event>,
+) -> Result<HashMap<Hotkey, String>> {
     let (code, results) = request(conn, Duration::from_secs(20), |token| {
         let opts = options(
             token,
@@ -91,7 +90,7 @@ pub fn bind(conn: &Connection, bindings: &[Binding<'_>], wait: Duration) -> Resu
                 let mut details: HashMap<&str, Value<'_>> = HashMap::new();
                 details.insert("description", Value::from(b.description));
                 details.insert("preferred_trigger", Value::from(b.suggestion));
-                (b.id, details)
+                (b.id(), details)
             })
             .collect();
         conn.call_method(
@@ -111,13 +110,16 @@ pub fn bind(conn: &Connection, bindings: &[Binding<'_>], wait: Duration) -> Resu
             )));
         }
     }
-    let triggers = granted_triggers(results.get("shortcuts"));
-    if !triggers.contains_key(HOLD_TO_TALK) {
+    let granted = granted_triggers(results.get("shortcuts"));
+    let triggers: HashMap<Hotkey, String> = bindings
+        .iter()
+        .filter_map(|b| Some((b.hotkey, granted.get(b.id())?.clone())))
+        .collect();
+    if !triggers.contains_key(&Hotkey::Talk) {
         return Err(Error::Portal("the desktop bound no shortcut".into()));
     }
-    let ids: Vec<&'static str> = bindings.iter().map(|b| b.id).collect();
+    let known: Vec<Hotkey> = bindings.iter().map(|b| b.hotkey).collect();
 
-    let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         for message in signals {
             let Ok(message) = message else { continue };
@@ -133,7 +135,7 @@ pub fn bind(conn: &Connection, bindings: &[Binding<'_>], wait: Duration) -> Resu
             )>() else {
                 continue;
             };
-            let Some(id) = ids.iter().copied().find(|known| *known == id) else {
+            let Some(hotkey) = known.iter().copied().find(|h| id_of(*h) == id) else {
                 continue;
             };
             let event = match member.as_str() {
@@ -141,15 +143,12 @@ pub fn bind(conn: &Connection, bindings: &[Binding<'_>], wait: Duration) -> Resu
                 "Deactivated" => KeyEvent::Deactivated(Instant::now()),
                 _ => continue,
             };
-            if tx.send((id, event)).is_err() {
+            if events.send(Event::Key(hotkey, event)).is_err() {
                 break;
             }
         }
     });
-    Ok(Shortcuts {
-        triggers,
-        events: rx,
-    })
+    Ok(triggers)
 }
 
 /// The `trigger_description` of every bound shortcut, by id.

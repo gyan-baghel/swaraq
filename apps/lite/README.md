@@ -2,11 +2,12 @@
 
 _A very small, native, private dictation tool. Hold a key, speak, release — the words appear where your cursor is._
 
-> **Status: usable on Linux (GNOME on Wayland); everything else is still planned.** Hold a key,
-> speak Hindi, release, and the text is pasted where your cursor is. This was tested by the project
-> owner on one machine, in one app, three times in a row (5.5–6.8 s of speech recognised in
-> 0.29–0.42 s). There is no tray icon yet, only GNOME Wayland has been tried, and Windows and macOS
-> are not built. See [Try it](#try-it) and [Known limits](#known-limits).
+> **Status: usable on Linux (GNOME on Wayland). A Windows version compiles but has never been run;
+> macOS is not built.** On GNOME you hold a key, speak Hindi, release, and the text is pasted where
+> your cursor is. That was tested by the project owner on one machine, including the terminal
+> shortcut, clipboard restore, the cancel key and the language key. The tray icon was tested only
+> against a stand-in tray host, because plain GNOME shows no tray. See [Try it](#try-it),
+> [Known limits](#known-limits) and [Windows](#windows-compiles-never-run).
 > [Architecture.md](Architecture.md) describes the whole design and the milestones. "Swaraq Lite"
 > is a working name.
 
@@ -148,7 +149,7 @@ before the first word. The default is a language in the config file. TinyASR has
 language-ID model that could pick one from the first second of speech; whether to use it is an open
 question in the architecture.
 
-## Platform support (planned)
+## Platform support
 
 |                          | Linux                                 | Windows                 | macOS                                   |
 | ------------------------ | ------------------------------------- | ----------------------- | --------------------------------------- |
@@ -158,8 +159,10 @@ question in the architecture.
 | Typing Hindi, Urdu, etc. | open problem, see Architecture        | Unicode `SendInput`     | CGEvent Unicode string                  |
 | Tray                     | StatusNotifierItem                    | Shell notify icon       | Menu bar item                           |
 
-Nothing here is verified on real hardware yet. Linux is first because that is where this project is
-developed.
+What exists today: Linux uses the **portals** (GlobalShortcuts, RemoteDesktop, Clipboard), not
+`evdev`; the table above is the original plan. Linux on GNOME Wayland is tested. Windows is written
+and compiles, but has never been run. macOS is not written: it cannot even be compiled here, and code
+that nobody can build or run is worse than none.
 
 ## Licensing
 
@@ -179,15 +182,15 @@ This is an engineering summary, not legal advice.
 
 ## Roadmap
 
-| Milestone           | Outcome                                                                                                              |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| **M0 Foundations**  | Cargo project, model download with checksum, `transcribe file.wav` prints text, `bench` reports speed and memory     |
-| **M1 Microphone**   | Record from the mic and transcribe on release, from the command line                                                 |
-| **M2 Linux daemon** | **Built for GNOME Wayland:** hold-to-talk, paste, config, `setup`, `doctor`. Not yet: tray icon, KDE and X11 testing |
-| **M3 Live mode**    | Streaming commits and an optional partial-text overlay                                                               |
-| **M4 Windows**      | Keyboard hook, Unicode typing                                                                                        |
-| **M5 macOS**        | Event tap, Accessibility and Input Monitoring                                                                        |
-| **M6 Release**      | CI for three platforms, a binary-size gate, packages                                                                 |
+| Milestone           | Outcome                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **M0 Foundations**  | Cargo project, model download with checksum, `transcribe file.wav` prints text, `bench` reports speed and memory                                                                             |
+| **M1 Microphone**   | Record from the mic and transcribe on release, from the command line                                                                                                                         |
+| **M2 Linux daemon** | **Built and used on GNOME Wayland:** hold-to-talk, paste, clipboard restore, terminal shortcut, cancel key, language key, tray icon, config, `setup`, `doctor`. Not yet: KDE and X11 testing |
+| **M3 Live mode**    | Streaming commits and an optional partial-text overlay                                                                                                                                       |
+| **M4 Windows**      | **Written, compiles, never run:** keyboard hook, Unicode typing, tray, autostart                                                                                                             |
+| **M5 macOS**        | Event tap, Accessibility and Input Monitoring                                                                                                                                                |
+| **M6 Release**      | CI for three platforms, a binary-size gate, packages                                                                                                                                         |
 
 Acceptance criteria for each are in [Architecture.md](Architecture.md#milestones-and-acceptance).
 
@@ -221,23 +224,32 @@ cargo build --release
 
 `setup` asks before each step and shows what it does: it writes a config file, downloads the Hindi,
 Marathi and Urdu pack (about 32 MiB, checksum-verified), installs a `.desktop` entry that GNOME needs
-to identify the app, and asks the desktop for two permissions (a global shortcut and keyboard
+to identify the app, and asks the desktop for two permissions (global shortcuts and keyboard
 control). GNOME shows a dialog for each; approve both and the app remembers them. Add `--yes` to skip
 the questions, and `--autostart` to start at login.
 
-Then **hold Ctrl+Alt+Space, speak, and release.** In a terminal hold **Ctrl+Alt+Shift+Space** instead; it
-pastes with Ctrl+Shift+V.
+The shortcuts (all are suggestions: GNOME keeps whichever trigger you approved, and you can change
+them in Settings, Keyboard, Shortcuts):
 
-The text is pasted, then your previous clipboard text is put back. The text is placed on the clipboard and pasted with
-Ctrl+V. `Ctrl+Alt+Space` is only a suggestion: GNOME keeps whichever trigger you approved, so change
-it in Settings, Keyboard, Shortcuts if you want another.
+| Keys                          | What it does                                                        |
+| ----------------------------- | ------------------------------------------------------------------- |
+| Hold **Ctrl+Alt+Space**       | Speak; on release the text is pasted with Ctrl+V                    |
+| Hold **Ctrl+Alt+Shift+Space** | Same, but pastes with Ctrl+Shift+V, for terminals                   |
+| **Ctrl+Alt+Esc**              | Cancel: drop the recording, or the dictation still being recognised |
+| **Ctrl+Alt+L**                | Next language (Hindi, Marathi, Urdu); the choice is remembered      |
+
+The text goes through the clipboard, then your previous clipboard text is put back.
+
+A **status icon** with a language menu and Quit is published where the desktop has a tray. Plain
+GNOME has none: it needs the AppIndicator extension, and `doctor` tells you whether a tray host is
+running. Without one, everything else works the same.
 
 Other commands:
 
 ```sh
 swaraq-lite doctor                          # checks the session, permissions, microphone, key repeat
 swaraq-lite insert-test                     # pastes a sample Hindi sentence after a countdown
-swaraq-lite run --language mr               # Marathi for this run (hi, mr, ur)
+swaraq-lite run --language mr               # Marathi for this run only (hi, mr, ur)
 swaraq-lite models list | install | remove
 swaraq-lite transcribe clip.wav [--language mr]
 swaraq-lite bench clip.wav                  # load time, real-time factor, peak memory
@@ -263,6 +275,9 @@ every option commented:
 | `max_seconds`       | `120`                  | Longest single dictation                                                        |
 | `terminal_trigger`  | `CTRL+ALT+SHIFT+space` | Second shortcut that pastes with Ctrl+Shift+V, for terminals; `""` turns it off |
 | `restore_clipboard` | `true`                 | Put the previous clipboard text back after pasting                              |
+| `cancel_trigger`    | `CTRL+ALT+Escape`      | Cancels the dictation in progress; `""` turns it off                            |
+| `language_trigger`  | `CTRL+ALT+L`           | Switches to the next language; `""` turns it off                                |
+| `tray`              | `true`                 | Publish the status icon, where the desktop has a tray                           |
 | `paste_delay_ms`    | `100`                  | Wait between setting the clipboard and pressing Ctrl+V                          |
 | `notifications`     | `true`                 | Desktop notifications for errors and a missing model                            |
 
@@ -275,11 +290,32 @@ every option commented:
 - **Only GNOME on Wayland has been tried.** KDE, X11, Qt, browsers and Electron are untested.
 - If you release the modifiers before the main key, GNOME never reports the release; the app
   notices by the missing key repeat (needs key repeat enabled, which is the default).
-- No tray icon, no cancel key, no language switching while running, no Windows or macOS.
+- **The tray icon is verified only against a stand-in host** (a script that plays the AppIndicator
+  extension): the icon properties, the menu, picking a language and Quit all worked, but nobody has
+  seen it drawn on a real desktop.
+- Cancel stops the result from being pasted; it does not interrupt a recognition already running
+  (a typical one takes under half a second).
+- No macOS.
 
 Models go in `~/.local/share/swaraq-lite` (or the platform's equivalent); set `SWARAQ_LITE_DATA` to
 put them elsewhere. The binary links `libasound.so.2` at run time, which every desktop distribution
 ships. TinyASR itself has no runtime dependencies.
+
+### Windows (compiles, never run)
+
+The Windows backend was written without a Windows machine, so **nothing about it has been run**. It
+passes `cargo check` and `clippy` for `x86_64-pc-windows-gnu` and links into a 4.9 MB `.exe`; the
+shortcut parsing, the key-chord logic and the text-to-keystrokes conversion are unit-tested on Linux.
+Everything that touches Windows is unverified: the keyboard hook, `SendInput` typing, the tray, the
+registry autostart, and microphone capture.
+
+How it differs: shortcuts use a low-level keyboard hook, which reports releases reliably (no
+watchdog); text is typed as Unicode keystrokes, so the clipboard is not touched and `paste` and
+`restore_clipboard` do not apply. Typing into an administrator window fails unless Swaraq Lite is
+also run as administrator. The config is `%APPDATA%\swaraq-lite\config.toml`, and `setup --autostart`
+adds a `Run` registry value. To try it, build with `cargo build --release` on Windows, or
+cross-compile with `--target x86_64-pc-windows-gnu`, then run `swaraq-lite setup` and `swaraq-lite
+doctor`. Please report what breaks.
 
 The `apps/*` npm workspace glob matches this folder, but npm ignores directories without a
 `package.json`, so adding it does not affect the web or desktop builds.

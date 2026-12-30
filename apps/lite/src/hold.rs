@@ -105,8 +105,50 @@ impl HoldTracker {
         }
     }
 
+    /// Forget the current hold without reporting a stop, as when the user cancels.
+    pub fn reset(&mut self, now: Instant) {
+        self.state = State::Idle {
+            released_at: Some(now),
+        };
+    }
+
     pub fn is_held(&self) -> bool {
         matches!(self.state, State::Held { .. })
+    }
+}
+
+/// Tells a new press of a shortcut from the repeats of one that is still held, for shortcuts that
+/// act once per press (cancel, next language).
+///
+/// A release normally ends a press, but GNOME can lose it (see above), so a press also ends when
+/// nothing has been heard for `silence`.
+#[derive(Debug, Default)]
+pub struct PressEdge {
+    last: Option<Instant>,
+    silence: Option<Duration>,
+}
+
+impl PressEdge {
+    pub fn new(silence: Option<Duration>) -> Self {
+        Self {
+            last: None,
+            silence,
+        }
+    }
+
+    /// True for the first `Activated` of a press, false for its repeats.
+    pub fn activated(&mut self, now: Instant) -> bool {
+        let repeat = match (self.last, self.silence) {
+            (Some(last), Some(silence)) => now.duration_since(last) < silence,
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
+        self.last = Some(now);
+        !repeat
+    }
+
+    pub fn deactivated(&mut self) {
+        self.last = None;
     }
 }
 
@@ -207,5 +249,53 @@ mod tests {
         let (mut t, t0) = tracker();
         t.on_activated(t0);
         assert_eq!(t.on_deactivated(t0 + ms(60)), Action::Stop { held: ms(60) });
+    }
+
+    #[test]
+    fn a_press_acts_once_however_long_it_is_held() {
+        let t0 = Instant::now();
+        let mut edge = PressEdge::new(Some(ms(750)));
+        assert!(edge.activated(t0));
+        // The first repeat comes after the keyboard's repeat delay, then every 33 ms.
+        assert!(!edge.activated(t0 + ms(500)));
+        assert!(!edge.activated(t0 + ms(533)));
+        assert!(!edge.activated(t0 + ms(566)));
+    }
+
+    #[test]
+    fn a_new_press_after_a_release_acts_again() {
+        let t0 = Instant::now();
+        let mut edge = PressEdge::new(Some(ms(750)));
+        assert!(edge.activated(t0));
+        edge.deactivated();
+        assert!(edge.activated(t0 + ms(100)));
+    }
+
+    #[test]
+    fn a_lost_release_is_noticed_by_the_silence() {
+        let t0 = Instant::now();
+        let mut edge = PressEdge::new(Some(ms(750)));
+        assert!(edge.activated(t0));
+        assert!(!edge.activated(t0 + ms(500)));
+        assert!(edge.activated(t0 + ms(2000)));
+    }
+
+    #[test]
+    fn without_repeat_only_a_release_ends_a_press() {
+        let t0 = Instant::now();
+        let mut edge = PressEdge::new(None);
+        assert!(edge.activated(t0));
+        assert!(!edge.activated(t0 + ms(5000)));
+        edge.deactivated();
+        assert!(edge.activated(t0 + ms(6000)));
+    }
+
+    #[test]
+    fn reset_forgets_a_hold() {
+        let (mut t, t0) = tracker();
+        assert_eq!(t.on_activated(t0), Action::Start);
+        t.reset(t0 + ms(300));
+        assert!(!t.is_held());
+        assert_eq!(t.on_tick(t0 + ms(5000)), Action::Nothing);
     }
 }
