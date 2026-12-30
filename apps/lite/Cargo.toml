@@ -2,7 +2,7 @@
 name = "swaraq-lite"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 description = "A tiny, offline dictation app for Hindi, Marathi and Urdu, built on Telegram's TinyASR."
 license = "MIT"
 publish = false

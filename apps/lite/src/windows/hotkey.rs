@@ -33,22 +33,22 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         let message = wparam as u32;
         let down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
         let up = message == WM_KEYUP || message == WM_SYSKEYUP;
-        if !injected && (down || up) {
-            if let Ok(mut guard) = HOOK.try_lock() {
-                if let Some(hook) = guard.as_mut() {
-                    let outcome = hook.tracker.on_key(info.vkCode, down);
-                    for (hotkey, phase) in outcome.events {
-                        let now = Instant::now();
-                        let event = match phase {
-                            Phase::Activated => KeyEvent::Activated(now),
-                            Phase::Deactivated => KeyEvent::Deactivated(now),
-                        };
-                        let _ = hook.events.send(Event::Key(hotkey, event));
-                    }
-                    if outcome.swallow {
-                        return 1;
-                    }
-                }
+        if !injected
+            && (down || up)
+            && let Ok(mut guard) = HOOK.try_lock()
+            && let Some(hook) = guard.as_mut()
+        {
+            let outcome = hook.tracker.on_key(info.vkCode, down);
+            for (hotkey, phase) in outcome.events {
+                let now = Instant::now();
+                let event = match phase {
+                    Phase::Activated => KeyEvent::Activated(now),
+                    Phase::Deactivated => KeyEvent::Deactivated(now),
+                };
+                let _ = hook.events.send(Event::Key(hotkey, event));
+            }
+            if outcome.swallow {
+                return 1;
             }
         }
     }

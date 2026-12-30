@@ -213,7 +213,7 @@ apps/lite/
 
 ## Try it
 
-Needs Rust 1.85 or newer, plus the ALSA development files (`alsa-lib-devel` on Fedora,
+Needs Rust 1.89 or newer, plus the ALSA development files (`alsa-lib-devel` on Fedora,
 `libasound2-dev` on Debian and Ubuntu). From this folder:
 
 ```sh
@@ -257,8 +257,18 @@ swaraq-lite devices                         # list microphones
 swaraq-lite record --save last.wav          # speak, press Enter, read the text
 ```
 
-Stop the daemon with Ctrl+C, or `pkill swaraq-lite` if it runs in the background. Logs go to the
-terminal; set `SWARAQ_LOG=debug` to see the recognised text (it is never logged at the default level).
+### Running it without a terminal
+
+You do not need a terminal after `setup`:
+
+- **Start it from the app menu:** `setup` installs a "Swaraq Lite" entry, so press Super and type
+  "Swaraq". Launching it again while it runs does nothing (it says it is already running).
+- **Start it at login:** `swaraq-lite autostart on` (and `off` to undo). `setup --autostart` does the
+  same.
+- **Stop it:** choose Quit from the tray menu, or run `swaraq-lite stop`.
+- **Logs:** with no terminal they go to `~/.local/state/swaraq-lite/swaraq-lite.log` (restarted when
+  it passes 1 MiB). In a terminal they print there; set `SWARAQ_LOG=debug` to see the recognised text
+  (it is never logged at the default level). `doctor` shows whether it is running and where the log is.
 
 ### Settings
 
@@ -300,6 +310,32 @@ every option commented:
 Models go in `~/.local/share/swaraq-lite` (or the platform's equivalent); set `SWARAQ_LITE_DATA` to
 put them elsewhere. The binary links `libasound.so.2` at run time, which every desktop distribution
 ships. TinyASR itself has no runtime dependencies.
+
+### Sharing Swaraq Lite
+
+There is no installer yet. Today a person gets it by building it (Rust 1.89, ALSA headers) and
+running `swaraq-lite setup`, which is not something to ask of most people. The realistic options,
+from least to most work:
+
+| Option                               | What the other person does                                                                  | What it needs from us                                                                                              | Reaches                                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| **Source** (today)                   | Install Rust and `alsa-lib-devel`, `cargo build --release`, run `setup`                     | Nothing                                                                                                            | Developers only                                                                           |
+| **Binary tarball plus `install.sh`** | Download, unpack, run the script; it copies the binary to `~/.local/bin`, then runs `setup` | A release build in an _old_ distribution (so it runs on newer ones), the script, checksums                         | Most Linux desktops with `libasound2` (about a day's work)                                |
+| **AppImage**                         | Download one file, make it executable, run `setup`                                          | Packaging, and a decision about where the desktop entry points (the portals need an installed `.desktop`)          | Most Linux desktops                                                                       |
+| **`.deb` and `.rpm`**                | `sudo dnf/apt install ./swaraq-lite...`; the package installs the desktop entry             | `cargo-deb` and `cargo-generate-rpm` metadata, one package per distro family                                       | Fedora, Ubuntu, Debian and relatives                                                      |
+| **Flatpak**                          | Install from a file or Flathub                                                              | A manifest and a test that the shortcut and keyboard portals work inside the sandbox; Flathub review               | Every desktop Linux, with the best fit for GNOME, but it is the most work and is untested |
+| **Windows `.exe` or installer**      | Run the installer                                                                           | Someone to run and fix the Windows build first (it has never been run), then an installer and ideally code signing | Windows users                                                                             |
+| **macOS app**                        | n/a                                                                                         | The macOS backend, which does not exist                                                                            | n/a                                                                                       |
+
+What every option shares: the 32 MB language model is **downloaded on first run** (checksum-verified),
+not shipped inside the file, so the program itself is about 7 MB. The TinyASR and Silero licences and
+the training-data credit must travel with any release (`THIRD_PARTY.md`, not written yet), and a
+release should carry a checksum people can verify. This has been tested only on GNOME 51 on Fedora, so
+anything shared beyond that should say so.
+
+My recommendation: a **tarball plus install script** first (a day's work, covers most people), then
+**Flatpak** once someone has checked the portals inside the sandbox, and Windows only after it has
+been run once.
 
 ### Windows (compiles, never run)
 

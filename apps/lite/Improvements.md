@@ -287,7 +287,10 @@ practice is **not** verified.
 ### I-40 — Packages
 
 - **What:** `.deb`, `.rpm` and AppImage for Linux, and installers for Windows and macOS.
-- **Note:** a Flatpak is a poor fit; see [section 7](#7-ideas-we-would-not-do).
+- **Update (2026-12-30):** a Flatpak is now a good fit, not a poor one. The earlier objection was
+  `/dev/uinput` and raw key capture; Linux uses the desktop portals instead, which are what a Flatpak
+  sandbox is designed to use. Whether the hotkey and input portals behave inside the sandbox is not
+  tested. See [Sharing options](README.md#sharing-swaraq-lite) in the README for the full comparison.
 - **Effort:** M.
 
 ### I-41 — More CPU architectures
@@ -307,9 +310,16 @@ practice is **not** verified.
   speculative.
 - **Effort:** M–L, mostly to find a transliteration scheme people actually want.
 
-### I-43 — More language packs
+### I-43 — More language packs, and choosing one
 
-- **What:** support the other TinyASR packs beyond `hi-mr-ur`.
+- **What:** support the other TinyASR packs beyond `hi-mr-ur`, starting with the English ones, and a
+  `--pack` option on `setup` and `run` to pick one.
+- **Decision (2026-12-30):** the `--pack` option is **not built now**; the owner wants it noted for
+  later. Today `pack` is set only in `config.toml`, and the catalog has one pack.
+- **English:** upstream has `en-es-it-pt`, `en-ru-uk`, `en-fa` and `en-km` (30–33 MB each). Only one
+  pack is loaded at a time, so a Hindi user who also needs English would have to switch packs, which
+  reloads the model (about 0.4 s). Mixed Hindi and English speech within one sentence is not solved by
+  a second pack (risk 4).
 - **Facts:** upstream publishes 38 packs covering 75 languages. Each needs its own verified
   checksum before it appears in the catalog.
 - **Effort:** S per pack, plus I-03 to check quality.
@@ -345,15 +355,15 @@ Architecture.
 
 Considered and not recommended, with the reason, so they are not proposed again without new facts.
 
-| Idea                                         | Why not                                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Ship as a Flatpak                            | The sandbox conflicts with `/dev/uinput` and global key capture, which are core to the app |
-| Cloud or server transcription                | Defeats the privacy goal, and is a non-goal                                                |
-| A settings window or webview                 | The size goal; the tray menu (I-13) is the compromise                                      |
-| Bundling several engines                     | The project is TinyASR only by design                                                      |
-| Telemetry or crash reporting that sends data | Contradicts "no network after install"                                                     |
-| Auto-update that downloads binaries          | Needs a signed release endpoint first (I-33), and widens the network surface               |
-| Undo the last dictation (part of I-11)       | Deleting text in another application cannot be made reliable everywhere                    |
+| Idea                                         | Why not                                                                                       |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| ~~Ship as a Flatpak~~ (reopened, see I-40)   | The old reason (`/dev/uinput`, raw key capture) no longer applies now that Linux uses portals |
+| Cloud or server transcription                | Defeats the privacy goal, and is a non-goal                                                   |
+| A settings window or webview                 | The size goal; the tray menu (I-13) is the compromise                                         |
+| Bundling several engines                     | The project is TinyASR only by design                                                         |
+| Telemetry or crash reporting that sends data | Contradicts "no network after install"                                                        |
+| Auto-update that downloads binaries          | Needs a signed release endpoint first (I-33), and widens the network surface                  |
+| Undo the last dictation (part of I-11)       | Deleting text in another application cannot be made reliable everywhere                       |
 
 ## 8. Triage: start, soon, later, not needed
 
@@ -381,14 +391,14 @@ These either prevent a mistake that is expensive to undo, or the app is not usab
 
 ### Later
 
-| Idea                                                                 | Note                                              |
-| -------------------------------------------------------------------- | ------------------------------------------------- |
-| I-10 lock mode                                                       | Toggle mode already covers hands-free use         |
-| I-13 more tray settings                                              | Including launch at login                         |
-| I-20 preload at login, I-21 low-power mode                           | Only if M0 shows load time or battery use matters |
-| I-30 fuzz the model loader, I-33 signed releases                     | Before wider distribution                         |
-| I-40 packages, I-41 more CPU architectures, I-43 more language packs | After the app works                               |
-| I-31 network-free daemon                                             | ⚠ Needs a design decision first                  |
+| Idea                                                                              | Note                                                     |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| I-10 lock mode                                                                    | Toggle mode already covers hands-free use                |
+| I-13 more tray settings                                                           | Including launch at login                                |
+| I-20 preload at login, I-21 low-power mode                                        | Only if M0 shows load time or battery use matters        |
+| I-30 fuzz the model loader, I-33 signed releases                                  | Before wider distribution                                |
+| I-40 packages, I-41 more CPU architectures, I-43 more language packs and `--pack` | After the app works; English is the likeliest first pack |
+| I-31 network-free daemon                                                          | ⚠ Needs a design decision first                         |
 
 ### Not needed, or not now
 

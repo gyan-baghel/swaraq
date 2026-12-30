@@ -51,6 +51,9 @@ pub fn load_config(language: Option<&str>) -> Result<Config> {
 /// remembered. Otherwise the language last chosen from the tray or the shortcut wins over the
 /// settings file.
 pub fn run(language: Option<&str>) -> Result<()> {
+    crate::logging::log_to_file_if_headless();
+    // Held until the daemon ends.
+    let _single = crate::instance::acquire()?;
     let config = load_config(language)?;
     let pack = pack_of(&config)?;
     let models_dir = paths::models_dir()?;
@@ -71,14 +74,14 @@ pub fn run(language: Option<&str>) -> Result<()> {
     let input = match DiskSource::new(models_dir).open(pack.id) {
         Ok(input) => input,
         Err(e @ Error::NotInstalled(_)) => {
-            if config.notifications {
-                if let Ok(conn) = portal::connect(APP_ID) {
-                    notify::show(
-                        &conn,
-                        "Swaraq Lite needs a language pack",
-                        "Run `swaraq-lite setup` in a terminal.",
-                    );
-                }
+            if config.notifications
+                && let Ok(conn) = portal::connect(APP_ID)
+            {
+                notify::show(
+                    &conn,
+                    "Swaraq Lite needs a language pack",
+                    "Run `swaraq-lite setup` in a terminal.",
+                );
             }
             return Err(e);
         }
@@ -207,6 +210,28 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>) -> Result<()> {
     Ok(())
 }
 
+/// `swaraq-lite autostart on|off`: start at login without running the whole setup again.
+pub fn autostart(enabled: bool) -> Result<()> {
+    desktop::install_entry()?;
+    desktop::set_autostart(enabled)?;
+    if enabled {
+        eprintln!(
+            "Swaraq Lite will start when you log in ({}).",
+            desktop::autostart_path()?.display()
+        );
+    } else {
+        eprintln!("Swaraq Lite will no longer start when you log in.");
+    }
+    Ok(())
+}
+
+/// `swaraq-lite stop`: end the running daemon.
+pub fn stop() -> Result<()> {
+    let pid = crate::instance::stop()?;
+    eprintln!("Stopped Swaraq Lite (process {pid}).");
+    Ok(())
+}
+
 // --------------------------------------------------------- insert-test
 
 /// Paste a sample sentence into whatever has focus after a countdown, to check insertion alone.
@@ -303,6 +328,16 @@ pub fn doctor() -> Result<()> {
             }
         ),
     );
+    println!(
+        "[info] running now: {}",
+        crate::instance::running_pid().map_or("no".to_owned(), |p| format!("yes (process {p})"))
+    );
+    if let Some(log) = crate::logging::file_path() {
+        println!(
+            "[info] log file (used when started from the app menu): {}",
+            log.display()
+        );
+    }
     println!(
         "[info] start at login: {}",
         if desktop::autostart_enabled() {

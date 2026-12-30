@@ -80,10 +80,10 @@ pub fn set_autostart(enabled: bool) -> Result<()> {
     if enabled {
         let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
         write_if_changed(&path, &entry_text(&exe, true))?;
-    } else if let Err(e) = std::fs::remove_file(&path) {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            return Err(Error::io(format!("removing {}", path.display()), e));
-        }
+    } else if let Err(e) = std::fs::remove_file(&path)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(Error::io(format!("removing {}", path.display()), e));
     }
     Ok(())
 }

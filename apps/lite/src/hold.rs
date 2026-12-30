@@ -83,16 +83,16 @@ impl HoldTracker {
 
     /// Call when the clock reaches [`Self::deadline`], or at any time.
     pub fn on_tick(&mut self, now: Instant) -> Action {
-        if let (State::Held { since, last_seen }, Some(silence)) = (&self.state, self.silence) {
-            if now.duration_since(*last_seen) >= silence {
-                // The hold ended when the repeats stopped, not when we noticed.
-                let held = last_seen.duration_since(*since);
-                let released_at = *last_seen;
-                self.state = State::Idle {
-                    released_at: Some(released_at),
-                };
-                return Action::Stop { held };
-            }
+        if let (State::Held { since, last_seen }, Some(silence)) = (&self.state, self.silence)
+            && now.duration_since(*last_seen) >= silence
+        {
+            // The hold ended when the repeats stopped, not when we noticed.
+            let held = last_seen.duration_since(*since);
+            let released_at = *last_seen;
+            self.state = State::Idle {
+                released_at: Some(released_at),
+            };
+            return Action::Stop { held };
         }
         Action::Nothing
     }

@@ -678,6 +678,7 @@ apps/lite/
     ├── hold.rs                 ✔ press/release state machine with the release watchdog, and per-press edge detection (pure, unit-tested)
     ├── platform.rs             ✔ the seam: Hotkey, Event, Status, and the Inserter and Ui traits a platform supplies
     ├── daemon.rs               ✔ the dictation loop, written once for every platform: hold, cancel, language, worker thread
+    ├── instance.rs             ✔ one daemon at a time (file lock holding the process id), and `stop`
     ├── state.rs                ✔ state.toml: the language picked at run time (never rewrites config.toml)
     ├── triggers.rs             ✔ shortcut syntax, key-chord tracking and text-to-keystrokes, pure so Linux tests them (used by Windows)
     ├── logging.rs              ✔ tiny stderr logger, level from SWARAQ_LOG
@@ -733,6 +734,8 @@ Subcommands, so each stage can be run and debugged alone (this is how M0 and M1 
 | `swaraq-lite devices`           | ✔ List microphones                                                   |
 | `swaraq-lite models`            | ✔ List, install, remove packs (`verify` is not built yet)            |
 | `swaraq-lite bench`             | ✔ Report real-time factor, load time and memory (Linux)              |
+| `swaraq-lite stop`              | ✔ End the running daemon (Linux)                                     |
+| `swaraq-lite autostart on\|off` | ✔ Start the daemon at login, or stop doing so (Linux)                |
 | `swaraq-lite doctor`            | ✔ Check session, config, model, portals, permission, mic, key repeat |
 
 `doctor` matters: on Linux, most failures are a missing one-time grant, and the desktop app learned

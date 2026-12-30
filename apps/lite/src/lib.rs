@@ -13,6 +13,8 @@ pub mod config;
 pub mod daemon;
 pub mod error;
 pub mod hold;
+#[cfg(unix)]
+pub mod instance;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod logging;
