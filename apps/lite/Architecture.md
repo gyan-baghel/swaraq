@@ -443,17 +443,72 @@ What it showed:
 Hold-to-talk needs **key down and key up as separate events**, observed globally, without stealing
 the key from the focused window.
 
-| Platform    | Mechanism                                  | Notes                                                                                                                                                                                                                                       |
-| ----------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Linux**   | Read `evdev` devices under `/dev/input`    | Works on X11 and Wayland because it is below the display server. Needs read access to input devices. The desktop app solves this with a udev `uaccess` rule applied behind one polkit prompt, which avoids joining a group and logging out. |
-| **Windows** | Low-level keyboard hook (`WH_KEYBOARD_LL`) | Not implemented in the desktop app. `tauri-plugin-global-shortcut` reports presses but not releases, which is why hold-to-talk is Linux-only there today.                                                                                   |
-| **macOS**   | Quartz event tap (`CGEventTap`)            | Not implemented in the desktop app. Needs the Input Monitoring permission.                                                                                                                                                                  |
+| Platform    | Mechanism                                                                                                       | Notes                                                                                                                                                                                                                                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Linux**   | The GlobalShortcuts portal where it exists (spiked on GNOME); otherwise read `evdev` devices under `/dev/input` | The portal needs no device access but its release signal is not guaranteed (see the spike results below). `evdev` works on X11 and Wayland because it is below the display server, but needs read access to input devices; the desktop app solves that with a udev `uaccess` rule applied behind one polkit prompt. |
+| **Windows** | Low-level keyboard hook (`WH_KEYBOARD_LL`)                                                                      | Not implemented in the desktop app. `tauri-plugin-global-shortcut` reports presses but not releases, which is why hold-to-talk is Linux-only there today.                                                                                                                                                           |
+| **macOS**   | Quartz event tap (`CGEventTap`)                                                                                 | Not implemented in the desktop app. Needs the Input Monitoring permission.                                                                                                                                                                                                                                          |
+
+### Spike results: GlobalShortcuts portal on GNOME (2026-12-30)
+
+[`spikes/hotkey_portal.py`](spikes/hotkey_portal.py) binds one shortcut through the
+`org.freedesktop.portal.GlobalShortcuts` interface and measures the `Activated` and `Deactivated`
+signals. To need nobody at the keyboard it presses the keys itself through the RemoteDesktop
+portal, so these are **synthetic key events through the compositor, not a physical keyboard**.
+Machine: GNOME Shell 51.2, xdg-desktop-portal 1.22.1, xdg-desktop-portal-gnome 51.0, portal v2.
+
+**Requirements discovered.**
+
+- A host (not sandboxed) app has no app id, and the portal answers every call with "An app id is
+  required". The app must call `org.freedesktop.host.portal.Registry.Register` as the **first**
+  portal call on a **fresh D-Bus connection**; a connection that has already talked to the portal
+  (GTK does this at start-up) is refused ("Connection already associated with an application ID").
+- The id must match an installed **desktop entry** (`<app-id>.desktop`), or registration fails with
+  "App info not found". So the app has to install one, which a packaged app does anyway.
+- The first `BindShortcuts` for a shortcut shows an approval dialog in GNOME Settings. After that the
+  same call returns in about 0.2 s with no dialog. **The trigger is whatever the user approved;**
+  our preferred trigger is only a suggestion, and a rebind with a different suggestion kept the
+  original. The app must show the granted `trigger_description`, not assume its own choice.
+
+**What the compositor sends** (Ctrl+Alt+Space, six trials):
+
+| Trial                                    | `Activated` | `Deactivated` | Press to `Activated` | Release to `Deactivated` |
+| ---------------------------------------- | ----------- | ------------- | -------------------- | ------------------------ |
+| Tap, 60 ms                               | 1           | 1             | 7 ms                 | 5 ms                     |
+| Hold 0.4 s                               | 1           | 1             | 3 ms                 | 5 ms                     |
+| Hold 1.5 s                               | **35**      | 1             | 4 ms                 | 5 ms                     |
+| Hold 4 s                                 | **118**     | 1             | 2 ms                 | 4 ms                     |
+| Hold 1.5 s, **modifiers released first** | 35          | **0**         | 4 ms                 | **never**                |
+| Hold 1.5 s, main key released first      | 35          | 1             | 3 ms                 | 8 ms                     |
+
+What it means:
+
+- **Press and release both arrive, within a few milliseconds.** Hold-to-talk is feasible without any
+  device access.
+- **`Activated` repeats** at about 25 to 30 per second while the key is held, because it follows the
+  keyboard's auto-repeat. The app must act only on the first one and ignore the rest until
+  `Deactivated`.
+- **`Deactivated` is not guaranteed.** If the modifiers are released before the main key, which is
+  how people often let go of a chord, no `Deactivated` is sent at all. An app that waits for it would
+  keep recording until stopped some other way. The repeats do stop, so a **watchdog** can treat "no
+  `Activated` for a while" as a release. But the first repeat only arrives after the keyboard's
+  repeat delay (500 ms by default, configurable), so a quick modifiers-first release has no signal
+  for that long. The watchdog threshold must exceed the repeat delay, which makes this path slow
+  (about half a second or more), and it is the weakest point of the design.
+- A bare single key such as F9 would avoid the ordering problem, but **was not tested**: the second
+  binding needed another approval dialog, which timed out. Neither were a physical keyboard, KDE,
+  or what happens when another window has focus.
+- The portal grabs the chord in the compositor, so the focused window should not receive it. That
+  would remove the "a chord types a space" objection below, but I did not check that the test window
+  was not also sent the keys.
 
 Design points:
 
-- **The hotkey is a lone modifier by default** (Right Ctrl on Linux). A listener can observe a key but
-  not swallow it on every platform, so a chord such as Ctrl+Shift+Space would also type a space into
-  the user's document. A modifier on its own types nothing. This follows the desktop app's reasoning.
+- **With `evdev` the hotkey is a lone modifier by default** (Right Ctrl). A listener can observe a
+  key but not swallow it on every platform, so a chord such as Ctrl+Shift+Space would also type a
+  space into the user's document. A modifier on its own types nothing. This follows the desktop
+  app's reasoning. **The portal cannot bind a lone modifier**, so on the portal path the user's
+  trigger is a chord or a bare key, chosen in the desktop's own dialog.
 - **Toggle mode** (press once to start, again to stop) is a config option for users who cannot hold a
   key.
 - **Cancelling.** Pressing `Esc` to cancel would not work: a listener can observe a key but not
@@ -575,7 +630,7 @@ else is a candidate until its spike passes.
 | ASR                  | `tinyasr` (vendored)                                                                                 | `parakeet-rs` + `ort`; `whisper.cpp` bindings                  | The whole point of this app; no runtime dependencies                                                                                                    |
 | Audio                | `cpal` 0.18 (built, M1; ALSA backend on Linux)                                                       | `rodio` (playback-oriented), `pipewire` bindings               | Cross-platform. On Linux it links `libasound`, which PipeWire and PulseAudio systems serve through their ALSA plugins                                   |
 | Resampling           | `rubato` 5 with `audioadapter-buffers` (built, M1)                                                   | `rubato` 0.16 (what the desktop app pins); hand-written linear | Fixed ratio, so the FFT resampler; `process_all` converts a whole recording in one call. Version 5 because this crate is independent of the desktop pin |
-| Hotkey (Linux)       | `evdev` 0.13                                                                                         | X11 grabs, portals, compositor shortcuts                       | Sees key release on Wayland and X11 alike, below the compositor                                                                                         |
+| Hotkey (Linux)       | GlobalShortcuts portal through `zbus` (spiked on GNOME); `evdev` 0.13 as the fallback                | X11 grabs, compositor shortcuts                                | The portal needs no device access; `evdev` sees key release on Wayland and X11 alike, below the compositor                                              |
 | Hotkey (Win, mac)    | `windows` crate hook, `core-graphics` event tap, or `rdev`                                           | `global-hotkey` (no release)                                   | To be chosen in M4 and M5                                                                                                                               |
 | Insertion (Linux)    | RemoteDesktop and Clipboard portals through `zbus` (spiked on GNOME); `evdev` uinput as the fallback | `ydotool`, `wtype` as subprocesses                             | No subprocess dependence; the permission is stored once and reported clearly                                                                            |
 | Insertion (Win, mac) | `enigo` 0.6                                                                                          | raw `SendInput` / CGEvent                                      | Already works in the desktop app                                                                                                                        |
@@ -612,7 +667,7 @@ apps/lite/
 ├── rust-toolchain.toml         ✔ stable
 ├── README.md, Architecture.md, Improvements.md   ✔
 ├── vendor/tinyasr/             ✔ unmodified upstream source + VENDORED.md (see "Reuse")
-├── spikes/                     ✔ throwaway experiments (insertion_portal.py); not part of the build
+├── spikes/                     ✔ throwaway experiments (insertion_portal.py, hotkey_portal.py); not part of the build
 └── src/
     ├── lib.rs                  ✔ the library; main.rs stays thin so everything is testable
     ├── main.rs                 ✔ entry point
@@ -917,20 +972,21 @@ code.
 
 Ordered roughly by how much they could change the plan.
 
-| #   | Risk or question                      | Why it matters                                                                                                                                               | How we find out                                                                                     |
-| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| 1   | **Non-Latin text insertion on Linux** | **GNOME Wayland is answered** (portal clipboard plus Ctrl+V works, permission remembered). KDE, X11, other toolkits, terminals and clipboard restore are not | Repeat the spike on KDE and X11; test Qt, browser and terminal; prototype clipboard restore         |
-| 2   | **Decode speed on our hardware**      | Decides whether on-release mode feels instant, and so whether live mode is urgent                                                                            | M0 `bench`                                                                                          |
-| 3   | **Windows and macOS hold-to-talk**    | Not implemented anywhere in this repo yet                                                                                                                    | M4, M5 spikes                                                                                       |
-| 4   | **Hindi–English code-mixing quality** | Dictation often mixes them; the Hindi pack wrote some English words in Latin script in our test                                                              | Evaluate with real mixed speech; consider an `en-*` hotkey as a workaround                          |
-| 5   | **Incremental `Transcription`**       | Pieces are handed out only once a pause of about 1.5 s has been heard (measured, see M0), so it helps only for dictations with long pauses                   | Plan for the tail latency measured in M0; do not count on early pieces                              |
-| 6   | **No language auto-detect**           | One language per session. `tinylid` could detect it, but only from audio already spoken                                                                      | Decide after M2; a hotkey per language is the simple alternative                                    |
-| 7   | **Overlay on GNOME Wayland**          | A non-focusable always-on-top window may not be possible for a plain client                                                                                  | Spike in M3; tray tooltip text is the fallback                                                      |
-| 8   | **Upstream stability**                | The project is days old, was GPL until 2026-12-29, and is not yet on crates.io under Apache-2.0                                                              | Pin the commit; watch the relicense and releases                                                    |
-| 9   | **Training-data attribution**         | YODAS v3 is CC BY 3.0                                                                                                                                        | Carry upstream's attribution in `THIRD_PARTY.md`                                                    |
-| 10  | **Microphone start latency**          | Audio is buffered from key down, so only the device's own start-up time can clip speech                                                                      | Measured in M1: 45–60 ms to open, first audio 22–61 ms after play, on one machine. Repeat on others |
-| 11  | **macOS main-thread requirement**     | `enigo` may need the main thread, which conflicts with a separate inserter thread                                                                            | Check in M5 (unverified, from memory)                                                               |
-| 12  | **Two copies of `tinyasr`**           | Lite and the desktop app each vendor TinyASR, so they can end up on different commits                                                                        | Each `VENDORED.md` records its commit; check both when bumping (see Reuse)                          |
+| #   | Risk or question                      | Why it matters                                                                                                                                               | How we find out                                                                                           |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| 1   | **Non-Latin text insertion on Linux** | **GNOME Wayland is answered** (portal clipboard plus Ctrl+V works, permission remembered). KDE, X11, other toolkits, terminals and clipboard restore are not | Repeat the spike on KDE and X11; test Qt, browser and terminal; prototype clipboard restore               |
+| 2   | **Decode speed on our hardware**      | Decides whether on-release mode feels instant, and so whether live mode is urgent                                                                            | M0 `bench`                                                                                                |
+| 3   | **Windows and macOS hold-to-talk**    | Not implemented anywhere in this repo yet                                                                                                                    | M4, M5 spikes                                                                                             |
+| 4   | **Hindi–English code-mixing quality** | Dictation often mixes them; the Hindi pack wrote some English words in Latin script in our test                                                              | Evaluate with real mixed speech; consider an `en-*` hotkey as a workaround                                |
+| 5   | **Incremental `Transcription`**       | Pieces are handed out only once a pause of about 1.5 s has been heard (measured, see M0), so it helps only for dictations with long pauses                   | Plan for the tail latency measured in M0; do not count on early pieces                                    |
+| 6   | **No language auto-detect**           | One language per session. `tinylid` could detect it, but only from audio already spoken                                                                      | Decide after M2; a hotkey per language is the simple alternative                                          |
+| 7   | **Overlay on GNOME Wayland**          | A non-focusable always-on-top window may not be possible for a plain client                                                                                  | Spike in M3; tray tooltip text is the fallback                                                            |
+| 8   | **Upstream stability**                | The project is days old, was GPL until 2026-12-29, and is not yet on crates.io under Apache-2.0                                                              | Pin the commit; watch the relicense and releases                                                          |
+| 9   | **Training-data attribution**         | YODAS v3 is CC BY 3.0                                                                                                                                        | Carry upstream's attribution in `THIRD_PARTY.md`                                                          |
+| 10  | **Microphone start latency**          | Audio is buffered from key down, so only the device's own start-up time can clip speech                                                                      | Measured in M1: 45–60 ms to open, first audio 22–61 ms after play, on one machine. Repeat on others       |
+| 11  | **macOS main-thread requirement**     | `enigo` may need the main thread, which conflicts with a separate inserter thread                                                                            | Check in M5 (unverified, from memory)                                                                     |
+| 12  | **Two copies of `tinyasr`**           | Lite and the desktop app each vendor TinyASR, so they can end up on different commits                                                                        | Each `VENDORED.md` records its commit; check both when bumping (see Reuse)                                |
+| 13  | **Portal release is not guaranteed**  | On GNOME, releasing a chord's modifiers before its main key sends no `Deactivated`, so recording could not stop                                              | Watchdog on the repeating `Activated`; prefer a bare-key trigger (untested); keep `evdev` as the fallback |
 
 ## Milestones and acceptance
 
@@ -1011,7 +1067,7 @@ part of M2, and it decides whether the live mode (M3) is worth building.
 
 ### M2 — Linux daemon
 
-- `run`: evdev hold-to-talk, on-release decoding, insertion, tray icon, TOML config, `doctor`.
+- `run`: hold-to-talk (GlobalShortcuts portal, `evdev` fallback), on-release decoding, insertion, tray icon, TOML config, `doctor`.
 - The first-run flow: model-needed tray state, consent, download with progress.
 - Short-tap discard, the optional cancel key, and "Copy last dictation".
 - Audio buffered while the model loads, so the first words are never lost.
@@ -1071,6 +1127,7 @@ Decisions made so far, so they are not relitigated without new information.
 | 2026-12-30 | ~~One shared `vendor/tinyasr` at the repo root~~ **Superseded the same day**                                                  | The owner asked for Swaraq Lite to be independent of the other apps                                                                                                                                                                                |
 | 2026-12-30 | Swaraq Lite is its own Cargo workspace with its own vendored `tinyasr`; no dependency outside `apps/lite`                     | Changing one app can never break the other; the cost is a second copy of about 800 KB                                                                                                                                                              |
 | 2026-12-30 | Linux insertion goes through the RemoteDesktop and Clipboard portals, with the restore token stored; `uinput` is the fallback | Spike on GNOME: portal clipboard plus Ctrl+V passed 4 of 4 for Hindi, Marathi, Urdu and mixed text, and the permission was remembered. Reverses the desktop app's earlier removal of the portal, whose cause (no stored token) does not apply here |
+| 2026-12-30 | Linux hotkey: GlobalShortcuts portal first, `evdev` as the fallback                                                           | Spike on GNOME: press and release arrive within a few ms and no device grant is needed; but the release signal is not guaranteed, so a watchdog is required (provisional)                                                                          |
 | 2026-12-30 | Do not type non-Latin text as portal keysyms                                                                                  | Dropped silently by GNOME in the spike, and slow                                                                                                                                                                                                   |
 | 2026-12-30 | `rubato` 5, not 0.16; resample whole recordings with the FFT resampler                                                        | The crate is independent of the desktop pin; a fixed ratio and on-release decoding need no streaming resampler yet                                                                                                                                 |
 | 2026-12-30 | Cap a recording (120 s by default) and count what was dropped                                                                 | A forgotten stream must not grow memory without bound                                                                                                                                                                                              |
