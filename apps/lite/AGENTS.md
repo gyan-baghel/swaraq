@@ -1,6 +1,7 @@
 # AGENTS.md: Swaraq Lite
 
-Guidance for anyone (person or tool) changing `apps/lite`. Read [README.md](README.md) for what the app is,
+Guidance for anyone (person or tool) changing `apps/lite`. Repository-wide rules (git) are in the
+[root AGENTS.md](../../AGENTS.md). Read [README.md](README.md) for what the app is,
 [docs/Architecture.md](docs/Architecture.md) for the design and decisions, and
 [docs/Improvements.md](docs/Improvements.md) for ideas that are **not** adopted.
 
@@ -88,8 +89,3 @@ directories when done. Docs are formatted with Prettier (`npx prettier --check "
 - Keep `README.md` (how to use it), `docs/Architecture.md` (why it is built this way) and
   `docs/Improvements.md` (what is not adopted) in step with the code. Record decisions in the decision
   log in the same change.
-
-## Git
-
-Commit only when asked. Branch off `main`, never push without being asked, and end commit messages with
-the attribution line the session gives you.
