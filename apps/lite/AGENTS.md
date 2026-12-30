@@ -13,7 +13,11 @@ channels, no async runtime in our code.
 
 - **Linux (GNOME on Wayland): tested by the owner.** Everything goes through the desktop portals.
 - **Windows: compiles and links, has never been run.** Say so every time you mention it.
-- **macOS: not written.** It cannot be compile-checked from this machine.
+- **macOS: written, has never been run.** It is compile-checked for the Apple targets only with
+  stand-ins for `cpal` and `ureq` (they need the macOS SDK), so `audio/capture.rs`, `asr/fetch/http.rs`
+  and the link step are unchecked. Say so every time you mention it.
+- **Packaging** (`packaging/`): built in containers, never tried on a desktop; `release.yml` has never
+  run on GitHub.
 
 ## Layout
 
@@ -22,6 +26,8 @@ src/daemon.rs        the dictation loop, written once for every platform
 src/platform.rs      the seam: Hotkey, Event, Status, and the Inserter and Ui traits
 src/linux/           portals (shortcuts, typist, tray, notify), desktop entry; app.rs has the Linux commands
 src/windows/         keyboard hook, SendInput, tray, autostart (never run)
+src/macos/           event tap, Unicode typing, menu-bar item, LaunchAgent (never run); macos_pure is tested everywhere
+packaging/           linux (tarball, deb, rpm, AppImage, Flatpak) and macos (.app script)
 src/triggers.rs      shortcut syntax and key-chord logic, pure, tested on every platform
 src/hold.rs          press/release state machine and the lost-release watchdog
 src/asr/             the only code that touches TinyASR (engine, catalog, install, fetch)

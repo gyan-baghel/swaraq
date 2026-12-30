@@ -66,3 +66,70 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# macOS only: a CGEventTap for the hold-to-talk shortcuts, text typed with CGEventPost, and an
+# NSStatusItem tray. Pure-Rust bindings, no Objective-C compiler needed.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSButton",
+    "NSCell",
+    "NSControl",
+    "NSMenu",
+    "NSMenuItem",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSStatusBar",
+    "NSStatusBarButton",
+    "NSStatusItem",
+    "NSView",
+    "objc2-core-foundation",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSObject"] }
+
+# Linux packages. Built by packaging/linux/build.sh (see packaging/linux/README.md); nothing here changes
+# how the program itself is built. The notice files are listed by that script before it packages.
+[package.metadata.deb]
+name = "swaraq-lite"
+# Debian wants `Name <address>`. Placeholder until the owner picks a real contact.
+maintainer = "Swaraq Lite maintainers <swaraq-lite@invalid.example>"
+section = "utils"
+priority = "optional"
+extended-description = """\
+Hold a shortcut, speak, let go: the text is typed into whatever you were using. \
+Recognition runs on your computer with Telegram's TinyASR. The language pack is \
+downloaded once by `swaraq-lite setup`."""
+# `libasound2t64` is the same library after Debian's and Ubuntu's 64-bit time_t rename.
+depends = "libc6 (>= 2.34), libasound2 | libasound2t64"
+assets = [
+    ["target/release/swaraq-lite", "usr/bin/", "755"],
+    ["packaging/linux/com.vanuku.swaraq.Lite.desktop", "usr/share/applications/", "644"],
+    ["packaging/linux/com.vanuku.swaraq.Lite.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["packaging/linux/com.vanuku.swaraq.Lite.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["packaging/linux/NOTICE.txt", "usr/share/doc/swaraq-lite/", "644"],
+    ["vendor/tinyasr/LICENSE", "usr/share/doc/swaraq-lite/LICENSE.tinyasr", "644"],
+    ["dist/THIRD-PARTY-LICENSES.txt", "usr/share/doc/swaraq-lite/", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "swaraq-lite"
+license = "MIT"
+summary = "Offline dictation for Hindi, Marathi and Urdu"
+assets = [
+    { source = "target/release/swaraq-lite", dest = "/usr/bin/swaraq-lite", mode = "755" },
+    { source = "packaging/linux/com.vanuku.swaraq.Lite.desktop", dest = "/usr/share/applications/com.vanuku.swaraq.Lite.desktop", mode = "644" },
+    { source = "packaging/linux/com.vanuku.swaraq.Lite.svg", dest = "/usr/share/icons/hicolor/scalable/apps/com.vanuku.swaraq.Lite.svg", mode = "644" },
+    { source = "packaging/linux/com.vanuku.swaraq.Lite.metainfo.xml", dest = "/usr/share/metainfo/com.vanuku.swaraq.Lite.metainfo.xml", mode = "644" },
+    { source = "packaging/linux/NOTICE.txt", dest = "/usr/share/doc/swaraq-lite/NOTICE.txt", mode = "644", doc = true },
+    { source = "vendor/tinyasr/LICENSE", dest = "/usr/share/doc/swaraq-lite/LICENSE.tinyasr", mode = "644", doc = true },
+    { source = "dist/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/swaraq-lite/THIRD-PARTY-LICENSES.txt", mode = "644", doc = true },
+]
+# Automatic detection needs rpm's own tools in the build environment; name the library instead.
+auto-req = "disabled"
+[package.metadata.generate-rpm.requires]
+alsa-lib = "*"

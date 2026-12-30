@@ -26,13 +26,14 @@ pub fn portal_error(context: &str, e: impl std::fmt::Display) -> Error {
 /// with "An app id is required" until it is registered. Registration must be the **first** portal
 /// call on the connection, so this is done here, before anything else can touch it. The id must
 /// match an installed `<id>.desktop` (see [`super::desktop`]).
+///
+/// Inside a Flatpak the portal already knows who we are, and `Register` is for host apps only, so
+/// it is skipped there.
 pub fn connect(app_id: &str) -> Result<Connection> {
-    let conn = Connection::session().map_err(|e| {
-        portal_error(
-            "cannot reach the session bus (is this a desktop session?)",
-            e,
-        )
-    })?;
+    let conn = session_bus()?;
+    if super::desktop::in_flatpak() {
+        return Ok(conn);
+    }
     let options: HashMap<&str, Value<'_>> = HashMap::new();
     conn.call_method(
         Some(DEST),
@@ -53,6 +54,51 @@ pub fn connect(app_id: &str) -> Result<Connection> {
         }
     })?;
     Ok(conn)
+}
+
+fn session_bus() -> Result<Connection> {
+    Connection::session().map_err(|e| {
+        portal_error(
+            "cannot reach the session bus (is this a desktop session?)",
+            e,
+        )
+    })
+}
+
+/// Ask the Background portal to start (or stop starting) this Flatpak at login.
+///
+/// A Flatpak cannot write the host's `~/.config/autostart`; this portal does it on its behalf. Not
+/// available to host apps (it would refuse them), so only [`super::desktop`] calls it, inside a Flatpak.
+pub fn set_background_autostart(enabled: bool) -> Result<()> {
+    let conn = session_bus()?;
+    let (code, _) = request(&conn, Duration::from_secs(30), |token| {
+        let command: Vec<&str> = vec!["swaraq-lite", "run"];
+        let opts = options(
+            token,
+            vec![
+                (
+                    "reason",
+                    Value::from("Dictation is always ready after you log in"),
+                ),
+                ("autostart", Value::from(enabled)),
+                ("commandline", Value::from(command)),
+            ],
+        );
+        conn.call_method(
+            Some(DEST),
+            PATH,
+            Some("org.freedesktop.portal.Background"),
+            "RequestBackground",
+            &("", opts),
+        )
+    })?;
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(Error::Portal(format!(
+            "the desktop declined to change start at login (code {code})"
+        )))
+    }
 }
 
 static TOKENS: AtomicU32 = AtomicU32::new(0);

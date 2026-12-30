@@ -4,7 +4,7 @@
 //! ignored, so a typo cannot silently do nothing. The app never rewrites this file; choices it
 //! makes itself belong in a separate state file (docs/Architecture.md).
 
-use crate::asr::catalog;
+use crate::asr::catalog::{self, Pack};
 use crate::error::{Error, Result};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -23,7 +23,8 @@ pub enum PasteKey {
 pub struct Config {
     /// Language pack to use. See `swaraq-lite models`.
     pub pack: String,
-    /// Language inside the pack: `hi`, `mr` or `ur` for the default pack.
+    /// Language inside the pack (`hi`, `mr` or `ur` for the default pack). Empty means the first
+    /// language of the pack.
     pub language: String,
     /// The shortcut to suggest to the desktop, in XDG syntax. The desktop asks the user and may
     /// keep a different one.
@@ -54,8 +55,8 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            pack: "hi-mr-ur".into(),
-            language: "hi".into(),
+            pack: catalog::DEFAULT_PACK.into(),
+            language: String::new(),
             trigger: "CTRL+ALT+space".into(),
             paste: PasteKey::CtrlV,
             terminal_trigger: "CTRL+ALT+SHIFT+space".into(),
@@ -75,9 +76,13 @@ impl Default for Config {
 pub const DEFAULT_FILE: &str = r#"# Swaraq Lite settings. Every line is optional; these are the defaults.
 # Restart `swaraq-lite run` after changing anything.
 
-# Language pack, and the language inside it (hi, mr or ur for the default pack).
+# Language pack: `swaraq-lite models` lists them all (hi-mr-ur, en-es-it-pt, en-fa, ...). Run
+# `swaraq-lite models install <pack>` or `swaraq-lite setup` to download one.
 pack = "hi-mr-ur"
-language = "hi"
+
+# The language inside the pack, as `swaraq-lite models` shows it (hi, mr or ur for the default
+# pack). Leave it out for the first language of the pack.
+# language = "hi"
 
 # The shortcut to suggest to the desktop, in XDG syntax. The desktop asks you to confirm it, and
 # you can change it later in its own settings. Hold it to speak; release it to insert the text.
@@ -97,8 +102,8 @@ restore_clipboard = true
 # Throws away what is being recorded or recognised, so nothing is pasted. "" turns it off.
 cancel_trigger = "CTRL+ALT+Escape"
 
-# Switches to the next language of the pack (Hindi, Marathi, Urdu) while running. The choice is
-# remembered. "" turns it off.
+# Switches to the next language of the pack while running. The choice is remembered. "" turns it
+# off.
 language_trigger = "CTRL+ALT+L"
 
 # A status icon with a language menu and Quit. GNOME shows it only with the AppIndicator extension.
@@ -116,6 +121,23 @@ paste_delay_ms = 100
 # Desktop notifications for readiness and errors.
 notifications = true
 "#;
+
+/// The settings file `setup` writes for `pack`: [`DEFAULT_FILE`] with that pack named in it.
+pub fn default_file_for(pack: &Pack) -> String {
+    DEFAULT_FILE
+        .replace("pack = \"hi-mr-ur\"", &format!("pack = \"{}\"", pack.id))
+        .replace(
+            "# language = \"hi\"",
+            &format!("# language = \"{}\"", pack.default_language()),
+        )
+}
+
+/// What the command line may override: the pack and the language. Both win over the settings file.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Overrides<'a> {
+    pub pack: Option<&'a str>,
+    pub language: Option<&'a str>,
+}
 
 pub fn config_path() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("SWARAQ_LITE_CONFIG").filter(|v| !v.is_empty()) {
@@ -145,18 +167,46 @@ impl Config {
         Ok(config)
     }
 
+    /// The code of the language to use in `pack`: the one set, or the pack's first.
+    pub fn language_code(&self, pack: &Pack) -> Option<&'static str> {
+        if self.language.trim().is_empty() {
+            Some(pack.default_language())
+        } else {
+            pack.language_code(&self.language)
+        }
+    }
+
+    /// Apply what the command line says. Precedence: command line, then settings file, then the
+    /// built-in default. A pack named on the command line brings its own first language unless
+    /// the settings' language also exists in it, so `--pack en-fa` works for someone whose
+    /// settings say `language = "mr"`. A language named on the command line must exist in the
+    /// pack, or this says which ones do.
+    pub fn with_overrides(mut self, o: Overrides<'_>) -> Result<Self> {
+        if let Some(id) = o.pack {
+            let pack = catalog::find(id).ok_or_else(|| unknown_pack(id))?;
+            if self.pack != pack.id {
+                self.pack = pack.id.to_owned();
+                if self.language_code(pack).is_none() {
+                    self.language.clear();
+                }
+            }
+        }
+        if let Some(language) = o.language {
+            language.clone_into(&mut self.language);
+        }
+        self.validate()
+            .map_err(|e| Error::Config(format!("command line: {e}")))?;
+        Ok(self)
+    }
+
     pub fn validate(&self) -> std::result::Result<(), String> {
-        let pack = catalog::find(&self.pack).ok_or_else(|| {
-            let known: Vec<_> = catalog::PACKS.iter().map(|p| p.id).collect();
-            format!("unknown pack `{}` (known: {})", self.pack, known.join(", "))
-        })?;
-        if pack.language_code(&self.language).is_none() {
-            let codes: Vec<_> = pack.languages.iter().map(|(_, c)| *c).collect();
+        let pack = catalog::find(&self.pack).ok_or_else(|| unknown_pack(&self.pack).to_string())?;
+        if self.language_code(pack).is_none() {
             return Err(format!(
                 "language `{}` is not in pack `{}` (it has: {})",
                 self.language,
                 pack.id,
-                codes.join(", ")
+                pack.language_codes()
             ));
         }
         if self.trigger.trim().is_empty() {
@@ -186,6 +236,10 @@ impl Config {
         }
         Ok(())
     }
+}
+
+fn unknown_pack(id: &str) -> Error {
+    Error::UnknownPack(id.to_owned())
 }
 
 #[cfg(test)]
@@ -236,6 +290,115 @@ mod tests {
         assert!(c.terminal_trigger.is_empty() && !c.restore_clipboard);
         let d = Config::default();
         assert!(!d.terminal_trigger.is_empty() && d.restore_clipboard);
+    }
+
+    #[test]
+    fn a_language_may_be_left_out_and_then_is_the_first_of_the_pack() {
+        let c = Config::parse("pack = \"en-fa\"").unwrap();
+        let pack = catalog::find("en-fa").unwrap();
+        assert_eq!(c.language_code(pack), Some("en"));
+        let c = Config::parse("pack = \"en-fa\"\nlanguage = \"Persian\"").unwrap();
+        assert_eq!(c.language_code(pack), Some("fa"));
+        assert_eq!(
+            Config::default().language_code(catalog::find("hi-mr-ur").unwrap()),
+            Some("hi")
+        );
+    }
+
+    #[test]
+    fn the_language_must_belong_to_the_pack_and_the_error_lists_the_choices() {
+        let err = Config::parse("pack = \"en-fa\"\nlanguage = \"hi\"").unwrap_err();
+        assert!(
+            err.contains("`hi`") && err.contains("en-fa") && err.contains("en, fa"),
+            "{err}"
+        );
+        assert!(Config::parse("pack = \"hi-mr-ur\"\nlanguage = \"en\"").is_err());
+        let err = Config::parse("pack = \"klingon\"").unwrap_err();
+        assert!(err.contains("klingon") && err.contains("models"), "{err}");
+    }
+
+    #[test]
+    fn the_command_line_wins_over_the_settings() {
+        let saved = Config::parse("language = \"mr\"").unwrap();
+
+        // A language alone stays in the settings' pack.
+        let c = saved
+            .clone()
+            .with_overrides(Overrides {
+                pack: None,
+                language: Some("ur"),
+            })
+            .unwrap();
+        assert_eq!((c.pack.as_str(), c.language.as_str()), ("hi-mr-ur", "ur"));
+
+        // A pack alone brings its first language when the settings' one does not exist in it.
+        let c = saved
+            .clone()
+            .with_overrides(Overrides {
+                pack: Some("en-ru-uk"),
+                language: None,
+            })
+            .unwrap();
+        assert_eq!(c.pack, "en-ru-uk");
+        assert_eq!(
+            c.language_code(catalog::find("en-ru-uk").unwrap()),
+            Some("en")
+        );
+
+        // Both together, and a language that does not fit is refused with the choices.
+        let c = saved
+            .clone()
+            .with_overrides(Overrides {
+                pack: Some("en-ru-uk"),
+                language: Some("Ukrainian"),
+            })
+            .unwrap();
+        assert_eq!(
+            c.language_code(catalog::find("en-ru-uk").unwrap()),
+            Some("uk")
+        );
+        let err = saved
+            .clone()
+            .with_overrides(Overrides {
+                pack: Some("en-km"),
+                language: Some("mr"),
+            })
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("en, km"), "{err}");
+        assert!(
+            saved
+                .with_overrides(Overrides {
+                    pack: Some("nope"),
+                    language: None,
+                })
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_language_the_new_pack_shares_is_kept() {
+        let saved = Config::parse("pack = \"en-fa\"\nlanguage = \"en\"").unwrap();
+        let c = saved
+            .with_overrides(Overrides {
+                pack: Some("en-km"),
+                language: None,
+            })
+            .unwrap();
+        assert_eq!((c.pack.as_str(), c.language.as_str()), ("en-km", "en"));
+    }
+
+    #[test]
+    fn setup_writes_a_settings_file_for_the_chosen_pack() {
+        for pack in catalog::PACKS {
+            let c = Config::parse(&default_file_for(pack)).unwrap();
+            assert_eq!(c.pack, pack.id);
+            assert_eq!(c.language_code(pack), Some(pack.default_language()));
+        }
+        assert_eq!(
+            default_file_for(catalog::find("hi-mr-ur").unwrap()),
+            DEFAULT_FILE
+        );
     }
 
     #[test]

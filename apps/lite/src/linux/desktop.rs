@@ -2,14 +2,50 @@
 //!
 //! The desktop entry is not decoration. The portal identifies a host app by an id that must match an
 //! installed `<id>.desktop`; without it every portal call fails ("App info not found").
+//!
+//! Three ways of being installed change what this module does:
+//!
+//! - **Built or unpacked by hand** (tarball, `cargo install`): we write the entry ourselves, pointing at
+//!   the running binary.
+//! - **AppImage**: the binary runs from a mount that disappears when the app quits, so the entry must
+//!   point at the `.AppImage` file itself (`$APPIMAGE`), never at `current_exe()`.
+//! - **A system package or a Flatpak** brings its own entry (`/usr/share/applications`,
+//!   `/app/share/applications`), which the portal finds by itself. We then write nothing.
 
 use super::APP_ID;
 use crate::error::{Error, Result};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub fn entry_path() -> Result<PathBuf> {
+/// Whether we are running inside a Flatpak sandbox. The portal then knows the app id already, and
+/// registering a host id would be refused.
+pub fn in_flatpak() -> bool {
+    Path::new("/.flatpak-info").exists() || std::env::var_os("FLATPAK_ID").is_some()
+}
+
+fn user_entry_path() -> Result<PathBuf> {
     let base = dirs::data_dir().ok_or(Error::NoDataDir)?;
     Ok(base.join("applications").join(format!("{APP_ID}.desktop")))
+}
+
+/// The desktop entry that a package put in a system-wide data directory, if there is one.
+fn system_entry() -> Option<PathBuf> {
+    let dirs = std::env::var_os("XDG_DATA_DIRS")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| OsString::from("/usr/local/share:/usr/share"));
+    std::env::split_paths(&dirs)
+        .map(|d| d.join("applications").join(format!("{APP_ID}.desktop")))
+        .find(|p| p.is_file())
+}
+
+/// The entry the desktop will use: ours if we wrote one, otherwise the package's.
+pub fn entry_path() -> Result<PathBuf> {
+    let user = user_entry_path()?;
+    Ok(if user.is_file() {
+        user
+    } else {
+        system_entry().unwrap_or(user)
+    })
 }
 
 pub fn autostart_path() -> Result<PathBuf> {
@@ -30,6 +66,22 @@ fn quote_exec(path: &Path) -> String {
     out
 }
 
+/// The app's own icon when one is installed (the tarball and the packages ship it), else a stock one.
+fn icon_name() -> &'static str {
+    let file = format!("icons/hicolor/scalable/apps/{APP_ID}.svg");
+    let user = dirs::data_dir().map(|d| d.join(&file));
+    let system = std::env::var_os("XDG_DATA_DIRS")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| OsString::from("/usr/local/share:/usr/share"));
+    let installed = user.is_some_and(|p| p.is_file())
+        || std::env::split_paths(&system).any(|d| d.join(&file).is_file());
+    if installed {
+        APP_ID
+    } else {
+        "audio-input-microphone"
+    }
+}
+
 pub fn entry_text(exe: &Path, autostart: bool) -> String {
     let mut text = format!(
         "[Desktop Entry]\n\
@@ -37,11 +89,12 @@ pub fn entry_text(exe: &Path, autostart: bool) -> String {
          Name=Swaraq Lite\n\
          Comment=Offline dictation for Hindi, Marathi and Urdu\n\
          Exec={} run\n\
-         Icon=audio-input-microphone\n\
+         Icon={}\n\
          Terminal=false\n\
          Categories=Utility;Accessibility;\n\
          StartupNotify=false\n",
-        quote_exec(exe)
+        quote_exec(exe),
+        icon_name()
     );
     if autostart {
         text.push_str("X-GNOME-Autostart-enabled=true\n");
@@ -62,11 +115,28 @@ fn write_if_changed(path: &Path, text: &str) -> Result<bool> {
     Ok(true)
 }
 
-/// Install the desktop entry for the running binary.
-pub fn install_entry() -> Result<PathBuf> {
+/// What the desktop entry must launch: the `.AppImage` file when we run from one, else this binary.
+fn launch_target_for(appimage: Option<OsString>, exe: PathBuf) -> PathBuf {
+    match appimage.map(PathBuf::from) {
+        Some(file) if file.is_absolute() && file.is_file() => file,
+        _ => exe,
+    }
+}
+
+fn launch_target() -> Result<PathBuf> {
     let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
-    let path = entry_path()?;
-    write_if_changed(&path, &entry_text(&exe, false))?;
+    Ok(launch_target_for(std::env::var_os("APPIMAGE"), exe))
+}
+
+/// Install the desktop entry for the running binary, unless a package already provides one.
+pub fn install_entry() -> Result<PathBuf> {
+    let path = user_entry_path()?;
+    if !path.is_file()
+        && let Some(provided) = system_entry()
+    {
+        return Ok(provided);
+    }
+    write_if_changed(&path, &entry_text(&launch_target()?, false))?;
     Ok(path)
 }
 
@@ -75,11 +145,16 @@ pub fn entry_installed() -> bool {
 }
 
 /// Start at login, or stop doing so.
+///
+/// In a Flatpak the host never reads our `autostart` folder, so the Background portal is asked to
+/// do it; the file is then kept only as a record for [`autostart_enabled`].
 pub fn set_autostart(enabled: bool) -> Result<()> {
     let path = autostart_path()?;
+    if in_flatpak() {
+        super::portal::set_background_autostart(enabled)?;
+    }
     if enabled {
-        let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
-        write_if_changed(&path, &entry_text(&exe, true))?;
+        write_if_changed(&path, &entry_text(&launch_target()?, true))?;
     } else if let Err(e) = std::fs::remove_file(&path)
         && e.kind() != std::io::ErrorKind::NotFound
     {
@@ -116,6 +191,29 @@ mod tests {
         assert!(!text.contains("Autostart"));
         assert!(entry_text(Path::new("/x"), true).contains("X-GNOME-Autostart-enabled=true"));
         assert!(entry_path().unwrap().ends_with(format!("{APP_ID}.desktop")));
+    }
+
+    #[test]
+    fn an_appimage_is_launched_by_its_file_not_its_mount() {
+        let dir = std::env::temp_dir().join(format!("swaraq-lite-appimage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let image = dir.join("Swaraq-Lite.AppImage");
+        std::fs::write(&image, b"x").unwrap();
+        let mount = PathBuf::from("/tmp/.mount_abc/usr/bin/swaraq-lite");
+
+        let chosen = launch_target_for(Some(image.clone().into()), mount.clone());
+        assert_eq!(chosen, image);
+        // Not an AppImage, or the variable points at nothing real: use the binary.
+        assert_eq!(launch_target_for(None, mount.clone()), mount);
+        assert_eq!(
+            launch_target_for(Some("/no/such/file.AppImage".into()), mount.clone()),
+            mount
+        );
+        assert_eq!(
+            launch_target_for(Some("relative.AppImage".into()), mount.clone()),
+            mount
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

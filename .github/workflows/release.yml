@@ -1,0 +1,107 @@
+name: Release
+
+# NEVER RUN ON GITHUB. This workflow was written and checked for syntax only; its steps were
+# exercised locally one by one (packaging/linux/README.md says which), but the workflow as a whole has
+# not run. Expect to fix something the first time. It creates a DRAFT release so nothing goes public
+# until someone looks at the files.
+#
+# Trigger: push a tag like v0.1.0. The tag must match the version in apps/lite/Cargo.toml.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    # 22.04 on purpose: the binary needs at least the glibc of the machine that builds it (2.35 here),
+    # so it runs on Debian 12, Ubuntu 22.04 and anything newer.
+    name: Linux tarball, .deb, .rpm, AppImage
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: apps/lite
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          test "v$version" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != Cargo.toml version v$version"; exit 1; }
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev desktop-file-utils
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/lite
+      - name: Packaging tools
+        run: cargo install --locked cargo-deb cargo-generate-rpm cargo-bundle-licenses
+      - name: Build every Linux artifact
+        run: packaging/linux/build.sh all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            apps/lite/dist/*.tar.gz
+            apps/lite/dist/*.deb
+            apps/lite/dist/*.rpm
+            apps/lite/dist/*.AppImage
+          if-no-files-found: error
+
+  windows:
+    # The Windows backend has only ever been compiled and linked, never run on Windows. This zip is
+    # therefore labelled as such in the release notes below.
+    name: Windows zip
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/lite
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/lite
+      - run: cargo build --release --locked
+      - name: Zip
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $name = "swaraq-lite-$version-windows-x86_64"
+          New-Item -ItemType Directory -Path "dist/$name" -Force | Out-Null
+          Copy-Item target/release/swaraq-lite.exe "dist/$name/"
+          Copy-Item packaging/linux/NOTICE.txt "dist/$name/NOTICE.txt"
+          Copy-Item vendor/tinyasr/LICENSE "dist/$name/LICENSE.tinyasr"
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: apps/lite/dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: apps/lite/packaging/linux/sha256sums.sh dist
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" --draft --verify-tag --title "Swaraq Lite ${GITHUB_REF_NAME}" \
+            --notes "Linux (GNOME on Wayland) is the tested platform. The Windows zip is built but has never been run on Windows. Check the downloads against SHA256SUMS." \
+            dist/*

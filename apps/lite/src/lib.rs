@@ -17,7 +17,14 @@ pub mod hold;
 pub mod instance;
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "macos")]
+pub mod macos;
+// The macOS backend's pure logic (key-code mapping, text pieces, login item text), compiled for
+// tests everywhere so it is unit-tested on Linux too.
 pub mod logging;
+#[cfg(any(target_os = "macos", test))]
+#[path = "macos/pure.rs"]
+pub mod macos_pure;
 pub mod paths;
 pub mod platform;
 pub mod state;

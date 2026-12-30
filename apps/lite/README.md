@@ -2,12 +2,13 @@
 
 _A very small, native, private dictation tool. Hold a key, speak, release — the words appear where your cursor is._
 
-> **Status: usable on Linux (GNOME on Wayland). A Windows version compiles but has never been run;
-> macOS is not built.** On GNOME you hold a key, speak Hindi, release, and the text is pasted where
+> **Status: usable on Linux (GNOME on Wayland). Windows and macOS versions are written and compile,
+> but have never been run.** On GNOME you hold a key, speak Hindi, release, and the text is pasted where
 > your cursor is. That was tested by the project owner on one machine, including the terminal
 > shortcut, clipboard restore, the cancel key and the language key. The tray icon was tested only
 > against a stand-in tray host, because plain GNOME shows no tray. See [Try it](#try-it),
-> [Known limits](#known-limits) and [Windows](#windows-compiles-never-run).
+> [Known limits](#known-limits), [Windows](#windows-compiles-never-run) and
+> [macOS](#macos-compiles-never-run).
 > [Architecture.md](docs/Architecture.md) describes the whole design and the milestones. "Swaraq Lite"
 > is a working name.
 
@@ -99,42 +100,53 @@ as you speak. Details and trade-offs are in [Architecture.md](docs/Architecture.
 
 ## Tech stack
 
-| Concern                           | Choice                                                                                                  | Why                                                                                  |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Language                          | Rust, edition 2024 (stable ≥ 1.85)                                                                      | TinyASR is edition 2024; one toolchain, one binary                                   |
-| Speech recognition                | `tinyasr`, vendored                                                                                     | Zero dependencies, Apache-2.0 at the pinned commit                                   |
-| Audio capture                     | `cpal`                                                                                                  | The same crate the desktop app already uses and has tested                           |
-| Resampling                        | `rubato`                                                                                                | Same; pure Rust                                                                      |
-| Hotkey, Linux                     | `evdev`                                                                                                 | Sees key release on Wayland and X11 alike, below the compositor                      |
-| Hotkey, Windows and macOS         | Native hook / event tap (to be chosen)                                                                  | Neither can report key release through a normal shortcut API                         |
-| Text insertion, Linux             | The RemoteDesktop and Clipboard portals (set the clipboard, send Ctrl+V); `/dev/uinput` as the fallback | Spiked on GNOME: works for Hindi, Marathi and Urdu, and the permission is remembered |
-| Text insertion, Windows and macOS | `enigo`                                                                                                 | Types Unicode directly; already used by the desktop app                              |
-| Clipboard                         | `arboard`                                                                                               | Fallback and paste path                                                              |
-| Tray                              | `ksni` on Linux, `tray-icon` on Windows and macOS (candidates)                                          | Avoids pulling GTK into a lightweight Linux build                                    |
-| Model download                    | A small blocking HTTP client with rustls, plus `sha2` and `flate2`                                      | Pinned revision, checksum, gunzip; no async runtime                                  |
-| Config                            | `serde` + `toml`                                                                                        | A human-editable file                                                                |
-| Concurrency                       | Plain threads and channels                                                                              | No async runtime is needed                                                           |
+| Concern                           | Choice                                                                                                                 | Why                                                                                      |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Language                          | Rust, edition 2024 (stable ≥ 1.85)                                                                                     | TinyASR is edition 2024; one toolchain, one binary                                       |
+| Speech recognition                | `tinyasr`, vendored                                                                                                    | Zero dependencies, Apache-2.0 at the pinned commit                                       |
+| Audio capture                     | `cpal`                                                                                                                 | The same crate the desktop app already uses and has tested                               |
+| Resampling                        | `rubato`                                                                                                               | Same; pure Rust                                                                          |
+| Hotkey, Linux                     | The GlobalShortcuts portal                                                                                             | Reports key press and release on Wayland and X11 alike, and needs no input-device access |
+| Hotkey, Windows and macOS         | A low-level keyboard hook (`windows-sys`); a `CGEventTap` (`core-graphics`)                                            | Neither can report key release through a normal shortcut API                             |
+| Text insertion, Linux             | The RemoteDesktop and Clipboard portals (set the clipboard, send Ctrl+V); `/dev/uinput` as the fallback                | Spiked on GNOME: works for Hindi, Marathi and Urdu, and the permission is remembered     |
+| Text insertion, Windows and macOS | `SendInput` and `CGEventKeyboardSetUnicodeString`, no clipboard                                                        | Types Unicode directly                                                                   |
+| Clipboard                         | The Clipboard portal on Linux                                                                                          | Set, paste, then restore the previous text                                               |
+| Tray                              | A hand-written StatusNotifierItem on `zbus` (Linux); `Shell_NotifyIconW` (Windows); `NSStatusItem` via `objc2` (macOS) | Avoids pulling GTK or a second async runtime in                                          |
+| Model download                    | A small blocking HTTP client with rustls, plus `sha2` and `flate2`                                                     | Pinned revision, checksum, gunzip; no async runtime                                      |
+| Config                            | `serde` + `toml`                                                                                                       | A human-editable file                                                                    |
+| Concurrency                       | Plain threads and channels                                                                                             | No async runtime is needed                                                               |
 
 The reasoning behind each row, including the alternatives rejected, is in
 [Architecture.md](docs/Architecture.md#technology-choices). Candidates are marked as candidates there;
-only the crates the desktop app already uses are pinned to known-working versions.
+versions are pinned in `Cargo.lock`. Rows that read like a plan (for example `evdev`) were the original
+design; what is built is described in Architecture.md.
 
 ## Languages
 
 TinyASR ships **language packs**, not single-language models, and a session recognizes **exactly
 one** language chosen from the pack. A pack is one file, so you download only what you need.
 
-| Pack                | Languages                                           | Size     |
-| ------------------- | --------------------------------------------------- | -------- |
-| `hi-mr-ur`          | Hindi, Marathi, Urdu                                | 30.4 MiB |
-| `ta-te-kn-ml`       | Tamil, Telugu, Kannada, Malayalam                   | 37.0 MiB |
-| `gu-bn-pa-si-or-as` | Gujarati, Bengali, Punjabi, Sinhala, Odia, Assamese | 36.5 MiB |
-| `bn`                | Bengali                                             | 34.2 MiB |
-| `en-es-it-pt`       | English, Spanish, Italian, Portuguese               | 30.7 MiB |
+All **38 upstream packs** are in the catalog, each pinned to the upstream revision with a size and
+SHA-256 taken from it. The first five are the ones most people want:
 
-Sizes are upstream's published figures. The full list of 75 languages is in upstream's README. The
-first milestone ships `hi-mr-ur` only; adding a pack means pinning its checksum, which we will
-verify before listing it.
+| Pack          | Languages                              | Download |
+| ------------- | -------------------------------------- | -------- |
+| `hi-mr-ur`    | Hindi, Marathi, Urdu (**the default**) | 32.2 MiB |
+| `en-es-it-pt` | English, Spanish, Italian, Portuguese  | 32.6 MiB |
+| `en-ru-uk`    | English, Russian, Ukrainian            | 33.7 MiB |
+| `en-fa`       | English, Persian                       | 30.6 MiB |
+| `en-km`       | English, Khmer                         | 30.6 MiB |
+
+`swaraq-lite models` lists every pack with its size, languages and whether it is installed. To use
+one, run `swaraq-lite setup --pack en-es-it-pt`, or `swaraq-lite run --pack en-es-it-pt` for one run,
+or set `pack = "en-es-it-pt"` in the config file (the command line wins over the file). Only one
+pack is loaded at a time; a pack holds several languages, and the language key and tray switch
+between them without reloading.
+
+What was checked: every pack was downloaded, passed its checksum and size check, and loaded, and
+every language code was accepted. Recognition was tried only for the four English packs and for Spanish,
+Italian and Persian, using synthesized speech, where some words came out wrong. **Quality in the other
+packs, and in Marathi and Urdu, has not been judged**; upstream's README has its own figures.
 
 **Choosing the language.** There is no auto-detect in a live session, because the language is needed
 before the first word. The default is a language in the config file. TinyASR has a separate 4 MiB
@@ -143,18 +155,16 @@ question in the architecture.
 
 ## Platform support
 
-|                          | Linux                                 | Windows                 | macOS                                   |
-| ------------------------ | ------------------------------------- | ----------------------- | --------------------------------------- |
-| Development target       | **first**                             | second                  | third                                   |
-| Hold-to-talk             | `evdev` (one-time input-device grant) | low-level keyboard hook | event tap (Input Monitoring permission) |
-| Typing Latin text        | portal or `uinput`                    | `SendInput`             | CGEvent                                 |
-| Typing Hindi, Urdu, etc. | open problem, see Architecture        | Unicode `SendInput`     | CGEvent Unicode string                  |
-| Tray                     | StatusNotifierItem                    | Shell notify icon       | Menu bar item                           |
+|                | Linux (GNOME Wayland: **tested**)                           | Windows (**never run**) | macOS (**never run**)                         |
+| -------------- | ----------------------------------------------------------- | ----------------------- | --------------------------------------------- |
+| Hold-to-talk   | GlobalShortcuts portal                                      | low-level keyboard hook | `CGEventTap` (Input Monitoring/Accessibility) |
+| Inserting text | Clipboard portal, then Ctrl+V; previous text restored       | Unicode `SendInput`     | Unicode `CGEvent` keystrokes                  |
+| Tray           | StatusNotifierItem (GNOME needs the AppIndicator extension) | Shell notify icon       | `NSStatusItem` menu-bar item                  |
+| Start at login | autostart `.desktop` entry                                  | `Run` registry value    | LaunchAgent                                   |
 
-What exists today: Linux uses the **portals** (GlobalShortcuts, RemoteDesktop, Clipboard), not
-`evdev`; the table above is the original plan. Linux on GNOME Wayland is tested. Windows is written
-and compiles, but has never been run. macOS is not written: it cannot even be compiled here, and code
-that nobody can build or run is worse than none.
+Linux uses the **portals**, not `evdev` (the original plan). Windows and macOS are written and
+compile (macOS only with the microphone and download layers stubbed, since the macOS SDK is not
+available here), but nobody has run either. Treat them as untested code, not as supported platforms.
 
 ## Licensing
 
@@ -181,8 +191,8 @@ This is an engineering summary, not legal advice.
 | **M2 Linux daemon** | **Built and used on GNOME Wayland:** hold-to-talk, paste, clipboard restore, terminal shortcut, cancel key, language key, tray icon, config, `setup`, `doctor`. Not yet: KDE and X11 testing |
 | **M3 Live mode**    | Streaming commits and an optional partial-text overlay                                                                                                                                       |
 | **M4 Windows**      | **Written, compiles, never run:** keyboard hook, Unicode typing, tray, autostart                                                                                                             |
-| **M5 macOS**        | Event tap, Accessibility and Input Monitoring                                                                                                                                                |
-| **M6 Release**      | CI for three platforms, a binary-size gate, packages                                                                                                                                         |
+| **M5 macOS**        | **Written, compiles with stand-ins, never run:** event tap, Unicode typing, menu-bar item, LaunchAgent, `.app` bundle script                                                                 |
+| **M6 Release**      | **Built locally, never run on GitHub:** tarball, `.deb`, `.rpm`, AppImage, Flatpak and a tag-triggered release workflow. Not yet: a binary-size gate                                         |
 
 Acceptance criteria for each are in [Architecture.md](docs/Architecture.md#milestones-and-acceptance).
 
@@ -244,6 +254,8 @@ Other commands:
 swaraq-lite doctor                          # checks the session, permissions, microphone, key repeat
 swaraq-lite insert-test                     # pastes a sample Hindi sentence after a countdown
 swaraq-lite run --language mr               # Marathi for this run only (hi, mr, ur)
+swaraq-lite run --pack en-es-it-pt          # another language pack for this run only
+swaraq-lite models                          # every pack: size, languages, installed or not
 swaraq-lite models list | install | remove
 swaraq-lite transcribe clip.wav [--language mr]
 swaraq-lite bench clip.wav                  # load time, real-time factor, peak memory
@@ -275,8 +287,8 @@ every option commented:
 
 | Option              | Default                | Meaning                                                                         |
 | ------------------- | ---------------------- | ------------------------------------------------------------------------------- |
-| `pack`              | `hi-mr-ur`             | Which model pack to use                                                         |
-| `language`          | `hi`                   | `hi`, `mr` or `ur`                                                              |
+| `pack`              | `hi-mr-ur`             | Which model pack to use (`swaraq-lite models` lists them); `--pack` overrides   |
+| `language`          | the pack's first       | A language code from the pack, such as `hi`, `mr`, `ur` or `en`                 |
 | `trigger`           | `CTRL+ALT+space`       | Suggested shortcut; the desktop may keep another one you approved               |
 | `paste`             | `ctrl+v`               | Use `ctrl+shift+v` for terminals                                                |
 | `min_hold_ms`       | `300`                  | Holds shorter than this are treated as accidental taps and discarded            |
@@ -303,7 +315,7 @@ every option commented:
   seen it drawn on a real desktop.
 - Cancel stops the result from being pasted; it does not interrupt a recognition already running
   (a typical one takes under half a second).
-- No macOS.
+- **Packs other than `hi-mr-ur` are lightly tested** (see [Languages](#languages)).
 
 Models go in `~/.local/share/swaraq-lite` (or the platform's equivalent); set `SWARAQ_LITE_DATA` to
 put them elsewhere. The binary links `libasound.so.2` at run time, which every desktop distribution
@@ -311,29 +323,29 @@ ships. TinyASR itself has no runtime dependencies.
 
 ### Sharing Swaraq Lite
 
-There is no installer yet. Today a person gets it by building it (Rust 1.89, ALSA headers) and
-running `swaraq-lite setup`, which is not something to ask of most people. The realistic options,
-from least to most work:
+`packaging/linux/` builds five kinds of file; see [its README](packaging/linux/README.md) for how.
+**All of them were built and installed in containers, none has been tried on a real desktop**, and the
+release workflow that would publish them has never run on GitHub.
 
-| Option                               | What the other person does                                                                  | What it needs from us                                                                                              | Reaches                                                                                   |
-| ------------------------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| **Source** (today)                   | Install Rust and `alsa-lib-devel`, `cargo build --release`, run `setup`                     | Nothing                                                                                                            | Developers only                                                                           |
-| **Binary tarball plus `install.sh`** | Download, unpack, run the script; it copies the binary to `~/.local/bin`, then runs `setup` | A release build in an _old_ distribution (so it runs on newer ones), the script, checksums                         | Most Linux desktops with `libasound2` (about a day's work)                                |
-| **AppImage**                         | Download one file, make it executable, run `setup`                                          | Packaging, and a decision about where the desktop entry points (the portals need an installed `.desktop`)          | Most Linux desktops                                                                       |
-| **`.deb` and `.rpm`**                | `sudo dnf/apt install ./swaraq-lite...`; the package installs the desktop entry             | `cargo-deb` and `cargo-generate-rpm` metadata, one package per distro family                                       | Fedora, Ubuntu, Debian and relatives                                                      |
-| **Flatpak**                          | Install from a file or Flathub                                                              | A manifest and a test that the shortcut and keyboard portals work inside the sandbox; Flathub review               | Every desktop Linux, with the best fit for GNOME, but it is the most work and is untested |
-| **Windows `.exe` or installer**      | Run the installer                                                                           | Someone to run and fix the Windows build first (it has never been run), then an installer and ideally code signing | Windows users                                                                             |
-| **macOS app**                        | n/a                                                                                         | The macOS backend, which does not exist                                                                            | n/a                                                                                       |
+| Option                 | What the other person does                                               | Built and tested here                                                                 |
+| ---------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| **Tarball**            | Unpack, run `./install.sh` (per user, no sudo), then `swaraq-lite setup` | Installed and removed on Debian 12                                                    |
+| **`.deb`**             | `sudo apt install ./swaraq-lite_*.deb`                                   | Installed and removed on Debian 12                                                    |
+| **`.rpm`**             | `sudo dnf install ./swaraq-lite-*.rpm`                                   | Installed and removed on Fedora 44                                                    |
+| **AppImage**           | Make it executable and run it                                            | Ran with `--appimage-extract-and-run`; FUSE mount not tried                           |
+| **Flatpak**            | `flatpak install` the `.flatpak` file                                    | Built with `flatpak-builder`; ran `--version` and `doctor` only, no shortcut or paste |
+| **Source**             | Install Rust 1.89 and ALSA headers, `cargo build --release`              | The normal development path                                                           |
+| **Windows**, **macOS** | A `.zip` (Windows, in the release workflow) or `build-app.sh` (macOS)    | Neither has been run                                                                  |
 
-What every option shares: the 32 MB language model is **downloaded on first run** (checksum-verified),
-not shipped inside the file, so the program itself is about 7 MB. The TinyASR and Silero licences and
-the training-data credit must travel with any release (the root `README.md`'s License section covers them for the repository, but a binary release also needs them shipped alongside it), and a
-release should carry a checksum people can verify. This has been tested only on GNOME 51 on Fedora, so
-anything shared beyond that should say so.
+The Linux binary is built on Ubuntu 22.04 and needs **glibc 2.34 or newer** and `libasound.so.2`.
+Each package ships `NOTICE.txt` (TinyASR, Silero VAD and the training-data credit) and the licence
+texts of the Rust dependencies. The 32 MB language model is **downloaded on first run**
+(checksum-verified), not shipped inside the file. A release carries a `SHA256SUMS` file.
 
-My recommendation: a **tarball plus install script** first (a day's work, covers most people), then
-**Flatpak** once someone has checked the portals inside the sandbox, and Windows only after it has
-been run once.
+Known gaps: the `.deb` maintainer field is a placeholder, the Flatpak and AppImage have never run on a
+desktop (sandbox permissions, start at login through the Background portal, and the tray name are
+unverified), nothing is signed, and the generated third-party licence file has a few crates that its
+generator flagged as low confidence and that should be read before a public release.
 
 ### Windows (compiles, never run)
 
@@ -350,6 +362,24 @@ also run as administrator. The config is `%APPDATA%\swaraq-lite\config.toml`, an
 adds a `Run` registry value. To try it, build with `cargo build --release` on Windows, or
 cross-compile with `--target x86_64-pc-windows-gnu`, then run `swaraq-lite setup` and `swaraq-lite
 doctor`. Please report what breaks.
+
+### macOS (compiles, never run)
+
+The macOS backend (`src/macos/`) was written on Linux and has **never run on a Mac**. For both Apple
+targets it passes `clippy` with the microphone (`cpal`) and download (`ureq`) layers replaced by
+stand-ins, because those need the macOS SDK; so those two files and the final link are unchecked.
+Its pure logic (key-code mapping, Unicode chunking) is unit-tested on Linux. CI has a `macos-latest`
+job that has never run.
+
+How it works: a `CGEventTap` sees the shortcuts, text is typed as Unicode keystrokes (the clipboard is
+not touched), the menu-bar item has a language menu and Quit, notifications use `osascript`, and
+`autostart` writes a LaunchAgent. `packaging/macos/build-app.sh` makes a small `.app` bundle with the
+microphone usage text. You need to grant **Microphone**, **Accessibility** (to type, and to stop the
+shortcut key reaching the app) and **Input Monitoring** (to see the keys without Accessibility);
+the permissions attach to whichever program asked, so run from a terminal and you must tick the
+terminal. The bundle is signed ad hoc and not notarized, so a downloaded copy needs
+`xattr -dr com.apple.quarantine`. Ctrl+Option+Space is also macOS's next-input-source shortcut and
+whether the tap overrides it is untested. Details are in [packaging/macos/README.md](packaging/macos/README.md).
 
 The `apps/*` npm workspace glob matches this folder, but npm ignores directories without a
 `package.json`, so adding it does not affect the web build.

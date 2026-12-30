@@ -19,6 +19,20 @@ All notable changes to Swaraq are recorded here. This project adheres to
   the text is pasted where your cursor is. On Linux (tested on GNOME Wayland) it has a terminal
   shortcut, clipboard restore, a cancel key, a language key and a tray icon; a Windows backend
   compiles but has never been run. See `apps/lite/README.md`.
+- **A macOS backend** (`apps/lite/src/macos`): event tap, Unicode typing, menu-bar item, LaunchAgent
+  and an `.app` bundle script. It compiles for both Apple targets with stand-ins for the microphone
+  and download layers, and has never been run on a Mac.
+- **All 38 upstream TinyASR language packs** (English, Spanish, Russian, Arabic, Japanese and more),
+  each pinned to an upstream revision with a verified SHA-256, and `--pack` to choose one:
+  `swaraq-lite setup --pack en-es-it-pt`. `swaraq-lite models` lists them.
+- **Linux packages** (`apps/lite/packaging/linux`): a tarball with `install.sh`, a `.deb`, an `.rpm`,
+  an AppImage and a Flatpak manifest, plus a tag-triggered release workflow. Built and installed in
+  containers; none has been tried on a desktop and the workflow has never run on GitHub.
+
+### Fixed
+
+- Starting on an account with no `~/.cache` directory failed with "No such file or directory"
+  while taking the single-instance lock.
 
 ### Added in the desktop app, before its removal
 

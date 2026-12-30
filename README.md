@@ -11,7 +11,8 @@ and checked against a fixed checksum. It uses about 120 MB of memory and recogni
 in well under half a second.
 
 > **Status.** Usable on **Linux (GNOME on Wayland)**, where it has been tested by the owner. A
-> **Windows** backend compiles but has never been run. There is **no macOS** version. Read
+> **Windows** and **macOS** backends compile but have never been run. Linux packages
+> (tarball, `.deb`, `.rpm`, AppImage, Flatpak) were built in containers only. Read
 > [apps/lite/README.md](apps/lite/README.md) for how to install it, the shortcuts, the settings and
 > the known limits.
 
@@ -63,12 +64,12 @@ advice. Licences below were read from each dependency's own metadata (`cargo met
 `package.json`, or the licence file shipped with the asset), not assumed.
 
 **Speech model, licensed separately.** The model files are not in this repository. They are
-downloaded at runtime (the `hi-mr-ur` pack, about 32 MB), pinned to a fixed upstream commit and
+downloaded at runtime (by default the `hi-mr-ur` pack, about 32 MB; 38 packs exist), pinned to a fixed upstream commit and
 checked against a SHA-256 before use.
 
 | Component                                                                                                           | Licence    |
 | ------------------------------------------------------------------------------------------------------------------- | ---------- |
-| [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) models (Telegram), pack `hi-mr-ur`                      | Apache-2.0 |
+| [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) models (Telegram), all packs                            | Apache-2.0 |
 | [Silero VAD](https://github.com/snakers4/silero-vad), shipped inside the TinyASR download                           | MIT        |
 | [tinyasr](https://github.com/dkaraush/tinyasr) inference library, vendored unmodified in `apps/lite/vendor/tinyasr` | Apache-2.0 |
 

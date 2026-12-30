@@ -1169,17 +1169,36 @@ fails unless Swaraq Lite is also elevated; `tray = false` on Windows also silenc
 
 ### M5 — macOS
 
-**Status: not started.** The macOS toolchain (SDK headers for CoreAudio and the event tap) cannot be
-used from this development machine, so code could not even be compile-checked. It waits for a Mac.
+**Status: written 2026-12-31, compiles with stand-ins, never run.** The macOS SDK is not available on
+the development machine, so `src/macos/` was checked for `aarch64-apple-darwin` and
+`x86_64-apple-darwin` with the microphone (`cpal`) and download (`ureq`) layers replaced by stubs; those
+two files and the link step are unchecked. The pure logic (key-code mapping, Unicode chunking) is in
+`macos_pure` and is unit-tested on every platform.
 
-- Event tap, Input Monitoring and Accessibility handling, menu-bar item.
-- Accepted on a current macOS with the permission prompts handled clearly when denied.
+- Hotkeys: a `CGEventTap`, active when Accessibility is granted (it can swallow the shortcut key),
+  listen-only otherwise (Input Monitoring). Events feed the same `ChordTracker` as Windows.
+- Typing: `CGEventKeyboardSetUnicodeString` in pieces of at most 16 UTF-16 units that never split a
+  surrogate pair; the clipboard is not used.
+- Menu-bar item (`NSStatusItem`, `objc2`) on the main thread with the daemon on a worker thread;
+  notifications through `osascript`; autostart through a LaunchAgent; `packaging/macos/build-app.sh`
+  builds an ad-hoc-signed `.app`.
+- Accepted on a current macOS with the permission prompts handled clearly when denied. **Not met:
+  nobody has run it.** Open questions: which of Accessibility and Input Monitoring each tap mode needs,
+  whether the tap overrides Ctrl+Option+Space (macOS's own input-source shortcut), and how the app
+  behaves when launched from the bundle with no arguments.
 
 ### M6 — Release
 
-- CI builds and tests on Linux, Windows and macOS.
-- A size gate fails the build if the stripped binary exceeds the agreed ceiling.
-- Prebuilt binaries and, for Linux, at least one package format.
+- CI builds and tests on Linux, Windows and macOS (the Windows and macOS jobs have never run).
+- A size gate fails the build if the stripped binary exceeds the agreed ceiling. **Not built.**
+- Prebuilt binaries and Linux packages. **Built locally 2026-12-31** in `packaging/linux/`: a tarball with
+  `install.sh`, `.deb`, `.rpm`, AppImage and Flatpak, built on Ubuntu 22.04 (glibc 2.34 or newer).
+  The tarball, `.deb` and `.rpm` were installed and removed in Debian 12 and Fedora 44 containers; the
+  AppImage ran through `--appimage-extract-and-run`; the Flatpak was built and run for `--version` and
+  `doctor` only. None has run on a desktop, and `.github/workflows/release.yml` (tag `v*`, draft
+  release with `SHA256SUMS`) has never run on GitHub. Inside a Flatpak the app skips
+  `Registry.Register` and asks the Background portal for start at login; under an AppImage the desktop
+  entry points at the `.AppImage` file.
 - The release ships a notice file with the TinyASR, Silero VAD and training-data attributions (the repository's own are in the root README's License section).
 
 ## Decision log
@@ -1209,7 +1228,10 @@ Decisions made so far, so they are not relitigated without new information.
 | 2026-12-30 | Cancel drops the result instead of interrupting the decode                                                                    | A decode is under half a second; interrupting TinyASR mid-job would need changes to the vendored crate                                                                                                                                             |
 | 2026-12-30 | Clipboard restore reads when others copy, not when we paste                                                                   | `SelectionRead` at paste time was stale or empty on GNOME 51; reading at the `SelectionOwnerChanged` signal worked                                                                                                                                 |
 | 2026-12-30 | Windows uses a keyboard hook and typed Unicode, not `RegisterHotKey` and the clipboard                                        | The hook reports releases, so no watchdog; typing leaves the clipboard alone. Never run on Windows                                                                                                                                                 |
-| 2026-12-30 | macOS is not written until it can be compiled                                                                                 | Unbuildable, unrunnable code from this machine would be a liability                                                                                                                                                                                |
+| 2026-12-30 | ~~macOS is not written until it can be compiled~~ **Superseded 2026-12-31**                                                   | Unbuildable, unrunnable code from this machine would be a liability                                                                                                                                                                                |
+| 2026-12-31 | macOS is written, but labelled never run, and checked with stubs for the parts that need the SDK                              | The owner asked for it; the labelling is what keeps it honest                                                                                                                                                                                      |
+| 2026-12-31 | All 38 upstream packs are in the catalog; `--pack` picks one; one pack is loaded at a time                                    | Each is pinned to the upstream revision with its published size and SHA-256; reloading to switch packs costs about 0.4 s                                                                                                                           |
+| 2026-12-31 | Ship tarball, `.deb`, `.rpm`, AppImage and Flatpak, built on Ubuntu 22.04                                                     | An old glibc runs on newer systems; the model is downloaded, not shipped                                                                                                                                                                           |
 | 2026-12-30 | Launch-at-login is out of M2                                                                                                  | Separate per-platform work; tracked as I-13                                                                                                                                                                                                        |
 | 2026-12-30 | ~~One shared `vendor/tinyasr` at the repo root~~ **Superseded the same day**                                                  | The owner asked for Swaraq Lite to be independent of the other apps                                                                                                                                                                                |
 | 2026-12-30 | Swaraq Lite is its own Cargo workspace with its own vendored `tinyasr`; no dependency outside `apps/lite`                     | Changing one app can never break the other; the cost is a second copy of about 800 KB                                                                                                                                                              |

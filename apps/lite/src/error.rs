@@ -28,7 +28,7 @@ pub enum Error {
         source: std::io::Error,
     },
 
-    #[error("unknown language pack `{0}`")]
+    #[error("unknown language pack `{0}`; `swaraq-lite models` lists the packs")]
     UnknownPack(String),
 
     #[error("language pack `{0}` is not installed; run `swaraq-lite models install {0}`")]

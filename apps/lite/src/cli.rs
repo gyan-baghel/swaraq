@@ -1,12 +1,13 @@
 //! The command line. Each stage of the app can be run and debugged alone through it; this is how
 //! M0 is tested. The long-running daemon (`run`) arrives with M2.
 
-use crate::asr::catalog::{self, Pack};
+use crate::asr::catalog::{self, DEFAULT_PACK, Pack};
 use crate::asr::engine::{Engine, SAMPLE_RATE};
 use crate::asr::fetch::HttpFetcher;
 use crate::asr::install;
 use crate::asr::source::{DiskSource, ModelSource};
 use crate::audio::capture::{self, Capture};
+use crate::config::{self, Config, Overrides};
 use crate::error::{Error, Result};
 use crate::{audio, paths};
 use std::io::Write;
@@ -14,11 +15,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-const DEFAULT_PACK: &str = "hi-mr-ur";
-const DEFAULT_LANGUAGE: &str = "hi";
-
 const HELP: &str = "\
-swaraq-lite: offline dictation for Hindi, Marathi and Urdu
+swaraq-lite: offline dictation, for Hindi, Marathi and Urdu out of the box, and 70+ more languages
 
 USAGE:
     swaraq-lite models [list]                 List language packs and whether they are installed
@@ -29,23 +27,27 @@ USAGE:
     swaraq-lite devices                       List microphones
     swaraq-lite record [OPTIONS]              Record from the microphone until Enter, then transcribe
 
-    swaraq-lite setup [--yes] [--autostart|--no-autostart]
+    swaraq-lite setup [--pack PACK] [--yes] [--autostart|--no-autostart]
                                               One-time setup: settings, model, desktop entry, permissions
-    swaraq-lite run [--language CODE]         Run the dictation daemon: hold the shortcut, speak, release
-    swaraq-lite start                         Run the daemon in the background and give the terminal back (Linux)
-    swaraq-lite stop                          End the running daemon (Linux)
-    swaraq-lite autostart on|off              Start the daemon at login, or stop doing so (Linux)
+    swaraq-lite run [--pack PACK] [--language CODE]
+                                              Run the dictation daemon: hold the shortcut, speak, release
+    swaraq-lite start [--pack PACK] [--language CODE]
+                                              Run the daemon in the background and give the terminal back
+    swaraq-lite stop                          End the running daemon
+    swaraq-lite autostart on|off              Start the daemon at login, or stop doing so
     swaraq-lite insert-test [TEXT]            Paste a sample sentence after a countdown, to test insertion
-    swaraq-lite doctor                        Check that everything dictation needs is in place
+    swaraq-lite doctor [--pack PACK]          Check that everything dictation needs is in place
 
 OPTIONS (record only):
     --device ID          Microphone to use, from `devices` (default: the system default)
     --save FILE          Also keep the recording as a 16 kHz mono WAV
     --max-seconds N      Stop automatically after N seconds (default: 120)
 
-OPTIONS (transcribe, bench, record):
-    --pack PACK          Language pack to use (default: hi-mr-ur)
-    --language CODE      Language inside the pack: hi, mr or ur (default: hi)
+OPTIONS (transcribe, bench, record, and `run`, `start`, `setup`, `doctor` where shown above):
+    --pack PACK          Language pack to use, from `models` (default: `pack` in the settings file,
+                         else hi-mr-ur)
+    --language CODE      Language inside the pack, as `models` shows it (default: `language` in the
+                         settings file, else the first language of the pack)
     --incremental        Decode while the audio arrives and report what was ready at the end
     --chunk-ms MS        Chunk size for --incremental (default: 20)
 
@@ -88,6 +90,9 @@ fn usage(message: impl Into<String>) -> Failure {
 fn dispatch(args: &[String]) -> std::result::Result<(), Failure> {
     let rest = || args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
+        // Started by a double click on the app bundle: no arguments means "run".
+        #[cfg(target_os = "macos")]
+        None if crate::macos::in_app_bundle() => daemon_command(&["run".to_owned()]),
         None | Some("-h" | "--help" | "help") => {
             print!("{HELP}");
             Ok(())
@@ -96,7 +101,7 @@ fn dispatch(args: &[String]) -> std::result::Result<(), Failure> {
             println!("swaraq-lite {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Some("models") => models(rest()),
+        Some("models" | "packs") => models(rest()),
         Some("transcribe") => transcribe(rest(), false),
         Some("bench") => transcribe(rest(), true),
         Some("devices") => devices(),
@@ -151,6 +156,12 @@ fn models(args: &[String]) -> std::result::Result<(), Failure> {
     let dir = paths::models_dir()?;
     match args.first().map(String::as_str) {
         None | Some("list") => {
+            // The pack the settings name is marked, when the settings can be read.
+            let in_use = config::config_path()
+                .ok()
+                .and_then(|path| Config::load(&path).ok())
+                .map(|c| c.pack);
+            let width = catalog::PACKS.iter().map(|p| p.id.len()).max().unwrap_or(0);
             for pack in catalog::PACKS {
                 let state = if install::is_installed(&dir, pack) {
                     "installed"
@@ -163,13 +174,22 @@ fn models(args: &[String]) -> std::result::Result<(), Failure> {
                     .map(|(name, code)| format!("{name} ({code})"))
                     .collect();
                 println!(
-                    "{:<10} {:<14} download {:<10} {}",
+                    "{}{:<width$}  {:<13}  {:>9}  {}",
+                    if in_use.as_deref() == Some(pack.id) {
+                        "* "
+                    } else {
+                        "  "
+                    },
                     pack.id,
                     state,
                     mib(pack.download_bytes()),
                     languages.join(", ")
                 );
             }
+            println!(
+                "\n{} packs. `swaraq-lite models install PACK` downloads one; `*` is the pack your settings use.",
+                catalog::PACKS.len()
+            );
             Ok(())
         }
         Some("install") => {
@@ -207,8 +227,10 @@ enum Input {
 
 struct Options {
     file: Option<PathBuf>,
-    pack: String,
-    language: String,
+    /// `--pack`, when given.
+    pack: Option<String>,
+    /// `--language`, when given.
+    language: Option<String>,
     incremental: bool,
     chunk_ms: usize,
     device: Option<String>,
@@ -219,8 +241,8 @@ struct Options {
 fn parse_options(args: &[String], input: Input) -> std::result::Result<Options, Failure> {
     let mut options = Options {
         file: None,
-        pack: DEFAULT_PACK.into(),
-        language: DEFAULT_LANGUAGE.into(),
+        pack: None,
+        language: None,
         incremental: false,
         chunk_ms: 20,
         device: None,
@@ -248,8 +270,8 @@ fn parse_options(args: &[String], input: Input) -> std::result::Result<Options, 
             Ok(v)
         };
         match arg {
-            "--pack" => options.pack = value("--pack")?,
-            "--language" => options.language = value("--language")?,
+            "--pack" => options.pack = Some(value("--pack")?),
+            "--language" => options.language = Some(value("--language")?),
             "--chunk-ms" => {
                 options.chunk_ms = value("--chunk-ms")?
                     .parse::<usize>()
@@ -287,12 +309,35 @@ fn parse_options(args: &[String], input: Input) -> std::result::Result<Options, 
     Ok(options)
 }
 
+/// The pack and language to use: the command line, else the settings file, else the defaults.
+fn resolve(options: &Options) -> Result<(&'static Pack, &'static str)> {
+    pick(Config::load(&config::config_path()?)?, options)
+}
+
+/// [`resolve`], given the settings.
+fn pick(settings: Config, options: &Options) -> Result<(&'static Pack, &'static str)> {
+    let config = settings.with_overrides(Overrides {
+        pack: options.pack.as_deref(),
+        language: options.language.as_deref(),
+    })?;
+    let pack = pack_named(&config.pack)?;
+    let language = config.language_code(pack).ok_or_else(|| {
+        Error::Config(format!(
+            "language `{}` is not in pack `{}` (it has: {})",
+            config.language,
+            pack.id,
+            pack.language_codes()
+        ))
+    })?;
+    Ok((pack, language))
+}
+
 fn transcribe(args: &[String], bench: bool) -> std::result::Result<(), Failure> {
     let options = parse_options(args, Input::File)?;
-    let pack = pack_named(&options.pack)?;
+    let (pack, language) = resolve(&options)?;
     let path = options.file.clone().unwrap_or_default();
     let samples = audio::read_wav(&path)?;
-    decode(&options, pack, &samples, bench, None)
+    decode(&options, pack, language, &samples, bench, None)
 }
 
 fn devices() -> std::result::Result<(), Failure> {
@@ -313,7 +358,7 @@ fn devices() -> std::result::Result<(), Failure> {
 
 fn record(args: &[String]) -> std::result::Result<(), Failure> {
     let options = parse_options(args, Input::Microphone)?;
-    let pack = pack_named(&options.pack)?;
+    let (pack, language) = resolve(&options)?;
     // Fail before the microphone opens if the model is missing.
     let input = DiskSource::new(paths::models_dir()?).open(pack.id)?;
 
@@ -326,7 +371,7 @@ fn record(args: &[String]) -> std::result::Result<(), Failure> {
         capture.sample_rate()
     );
     let started = Instant::now();
-    let engine = Engine::load(input, pack, &options.language)?;
+    let engine = Engine::load(input, pack, language)?;
     let load = started.elapsed();
     eprintln!(
         "Model ready after {:.2} s. Speak, then press Enter to stop.",
@@ -389,7 +434,7 @@ fn record(args: &[String]) -> std::result::Result<(), Failure> {
     for line in report {
         eprintln!("{line}");
     }
-    decode(&options, pack, &samples, false, Some(engine))
+    decode(&options, pack, language, &samples, false, Some(engine))
 }
 
 /// Decode `samples` and print the text, with a report on stderr for `bench` and `--incremental`.
@@ -397,6 +442,7 @@ fn record(args: &[String]) -> std::result::Result<(), Failure> {
 fn decode(
     options: &Options,
     pack: &'static Pack,
+    language: &str,
     samples: &[f32],
     bench: bool,
     engine: Option<Engine>,
@@ -409,7 +455,7 @@ fn decode(
         None => Engine::load(
             DiskSource::new(paths::models_dir()?).open(pack.id)?,
             pack,
-            &options.language,
+            language,
         )?,
     };
     let load = started.elapsed();
@@ -479,53 +525,112 @@ fn peak_memory_bytes() -> Option<u64> {
     Some(kib * 1024)
 }
 
+/// What the daemon commands share on the command line.
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+struct DaemonArgs {
+    pack: Option<String>,
+    language: Option<String>,
+    yes: bool,
+    autostart: Option<bool>,
+    seconds: u64,
+    words: Vec<String>,
+}
+
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+impl DaemonArgs {
+    fn parse(rest: &[String]) -> std::result::Result<Self, Failure> {
+        let mut parsed = DaemonArgs {
+            pack: None,
+            language: None,
+            yes: false,
+            autostart: None,
+            seconds: 4,
+            words: Vec::new(),
+        };
+        let mut i = 0;
+        while i < rest.len() {
+            let arg = rest[i].as_str();
+            i += 1;
+            // The value of an option is the argument after it.
+            let mut value = |name: &str| -> std::result::Result<&String, Failure> {
+                let v = rest
+                    .get(i)
+                    .ok_or_else(|| usage(format!("`{name}` needs a value")))?;
+                i += 1;
+                Ok(v)
+            };
+            match arg {
+                "--pack" => parsed.pack = Some(value("--pack")?.clone()),
+                "--language" => parsed.language = Some(value("--language")?.clone()),
+                "--seconds" => {
+                    parsed.seconds = value("--seconds")?
+                        .parse()
+                        .ok()
+                        .filter(|s| (1..=60).contains(s))
+                        .ok_or_else(|| usage("`--seconds` must be between 1 and 60"))?;
+                }
+                "--yes" | "-y" => parsed.yes = true,
+                "--autostart" => parsed.autostart = Some(true),
+                "--no-autostart" => parsed.autostart = Some(false),
+                flag if flag.starts_with('-') => {
+                    return Err(usage(format!("unknown option `{flag}`")));
+                }
+                word => parsed.words.push(word.to_owned()),
+            }
+        }
+        Ok(parsed)
+    }
+
+    fn overrides(&self) -> Overrides<'_> {
+        Overrides {
+            pack: self.pack.as_deref(),
+            language: self.language.as_deref(),
+        }
+    }
+
+    /// `--pack` and `--language` as given, to hand on to the daemon `start` launches.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn forwarded(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (flag, value) in [("--pack", &self.pack), ("--language", &self.language)] {
+            if let Some(value) = value {
+                out.extend([flag.to_owned(), value.clone()]);
+            }
+        }
+        out
+    }
+
+    /// Commands that take no pack refuse one, so a mistake is never silently ignored.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn refuse_pack(&self, command: &str) -> std::result::Result<(), Failure> {
+        match self.pack {
+            Some(_) => Err(usage(format!("`{command}` does not take `--pack`"))),
+            None => Ok(()),
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
     use crate::app;
-    let rest = &args[1..];
-    let mut language = None;
-    let mut yes = false;
-    let mut autostart: Option<bool> = None;
-    let mut seconds = 4u64;
-    let mut words: Vec<&str> = Vec::new();
-    let mut i = 0;
-    while i < rest.len() {
-        match rest[i].as_str() {
-            "--language" => {
-                i += 1;
-                language = Some(
-                    rest.get(i)
-                        .ok_or_else(|| usage("`--language` needs a value"))?
-                        .as_str(),
-                );
-            }
-            "--seconds" => {
-                i += 1;
-                seconds = rest
-                    .get(i)
-                    .and_then(|v| v.parse().ok())
-                    .filter(|s| (1..=60).contains(s))
-                    .ok_or_else(|| usage("`--seconds` must be between 1 and 60"))?;
-            }
-            "--yes" | "-y" => yes = true,
-            "--autostart" => autostart = Some(true),
-            "--no-autostart" => autostart = Some(false),
-            flag if flag.starts_with('-') => return Err(usage(format!("unknown option `{flag}`"))),
-            word => words.push(word),
-        }
-        i += 1;
-    }
+    let a = DaemonArgs::parse(&args[1..])?;
+    let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
     match args[0].as_str() {
-        "run" if words.is_empty() => app::run(language)?,
-        "setup" if words.is_empty() => app::setup(yes, autostart)?,
-        "doctor" if words.is_empty() => app::doctor()?,
-        "start" if words.is_empty() => app::start()?,
-        "stop" if words.is_empty() => app::stop()?,
-        "autostart" if words == ["on"] => app::autostart(true)?,
-        "autostart" if words == ["off"] => app::autostart(false)?,
+        "run" if words.is_empty() => app::run(a.overrides())?,
+        "setup" if words.is_empty() => app::setup(a.yes, a.autostart, a.pack.as_deref())?,
+        "doctor" if words.is_empty() => app::doctor(a.pack.as_deref())?,
+        "start" if words.is_empty() => app::start(&a.forwarded())?,
+        "stop" if words.is_empty() => {
+            a.refuse_pack("stop")?;
+            app::stop()?;
+        }
+        "autostart" if words == ["on"] || words == ["off"] => {
+            a.refuse_pack("autostart")?;
+            app::autostart(words == ["on"])?;
+        }
         "insert-test" if words.len() <= 1 => {
-            let config = app::load_config(language)?;
-            app::insert_test(&config, words.first().copied(), seconds)?;
+            let config = app::load_config(a.overrides())?;
+            app::insert_test(&config, words.first().copied(), a.seconds)?;
         }
         other => return Err(usage(format!("unexpected arguments for `{other}`"))),
     }
@@ -535,56 +640,52 @@ fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
 #[cfg(windows)]
 fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
     use crate::windows::commands;
-    let rest = &args[1..];
-    let mut language = None;
-    let mut yes = false;
-    let mut autostart: Option<bool> = None;
-    let mut seconds = 4u64;
-    let mut words: Vec<&str> = Vec::new();
-    let mut i = 0;
-    while i < rest.len() {
-        match rest[i].as_str() {
-            "--language" => {
-                i += 1;
-                language = Some(
-                    rest.get(i)
-                        .ok_or_else(|| usage("`--language` needs a value"))?
-                        .as_str(),
-                );
-            }
-            "--seconds" => {
-                i += 1;
-                seconds = rest
-                    .get(i)
-                    .and_then(|v| v.parse().ok())
-                    .filter(|s| (1..=60).contains(s))
-                    .ok_or_else(|| usage("`--seconds` must be between 1 and 60"))?;
-            }
-            "--yes" | "-y" => yes = true,
-            "--autostart" => autostart = Some(true),
-            "--no-autostart" => autostart = Some(false),
-            flag if flag.starts_with('-') => return Err(usage(format!("unknown option `{flag}`"))),
-            word => words.push(word),
-        }
-        i += 1;
-    }
+    let a = DaemonArgs::parse(&args[1..])?;
+    let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
     match args[0].as_str() {
-        "run" if words.is_empty() => commands::run(language)?,
-        "setup" if words.is_empty() => commands::setup(yes, autostart)?,
-        "doctor" if words.is_empty() => commands::doctor()?,
+        "run" if words.is_empty() => commands::run(a.overrides())?,
+        "setup" if words.is_empty() => commands::setup(a.yes, a.autostart, a.pack.as_deref())?,
+        "doctor" if words.is_empty() => commands::doctor(a.pack.as_deref())?,
         "insert-test" if words.len() <= 1 => {
-            let config = commands::load_config(language)?;
-            commands::insert_test(&config, words.first().copied(), seconds)?;
+            let config = commands::load_config(a.overrides())?;
+            commands::insert_test(&config, words.first().copied(), a.seconds)?;
         }
         other => return Err(usage(format!("unexpected arguments for `{other}`"))),
     }
     Ok(())
 }
 
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(target_os = "macos")]
+fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
+    use crate::macos::commands;
+    let a = DaemonArgs::parse(&args[1..])?;
+    let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
+    match args[0].as_str() {
+        "run" if words.is_empty() => commands::run(a.overrides())?,
+        "setup" if words.is_empty() => commands::setup(a.yes, a.autostart, a.pack.as_deref())?,
+        "doctor" if words.is_empty() => commands::doctor(a.pack.as_deref())?,
+        "start" if words.is_empty() => commands::start(&a.forwarded())?,
+        "stop" if words.is_empty() => {
+            a.refuse_pack("stop")?;
+            commands::stop()?;
+        }
+        "autostart" if words == ["on"] || words == ["off"] => {
+            a.refuse_pack("autostart")?;
+            commands::set_autostart(words == ["on"])?;
+        }
+        "insert-test" if words.len() <= 1 => {
+            let config = commands::load_config(a.overrides())?;
+            commands::insert_test(&config, words.first().copied(), a.seconds)?;
+        }
+        other => return Err(usage(format!("unexpected arguments for `{other}`"))),
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
 fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
     Err(Failure::Error(Error::Other(format!(
-        "`{}` is only available on Linux and Windows for now (macOS is planned)",
+        "`{}` is only available on Linux, Windows and macOS",
         args[0]
     ))))
 }
@@ -601,8 +702,8 @@ mod tests {
     fn options_have_defaults_and_accept_flags() {
         let o = parse_options(&args(&["a.wav"]), Input::File).ok().unwrap();
         assert_eq!(
-            (o.pack.as_str(), o.language.as_str(), o.incremental),
-            (DEFAULT_PACK, "hi", false)
+            (o.pack.as_deref(), o.language.as_deref(), o.incremental),
+            (None, None, false)
         );
 
         let o = parse_options(
@@ -619,10 +720,74 @@ mod tests {
         .ok()
         .unwrap();
         assert_eq!(
-            (o.language.as_str(), o.incremental, o.chunk_ms),
-            ("mr", true, 40)
+            (o.language.as_deref(), o.incremental, o.chunk_ms),
+            (Some("mr"), true, 40)
         );
         assert_eq!(o.file, Some(PathBuf::from("a.wav")));
+    }
+
+    #[test]
+    fn a_pack_can_be_named_for_every_audio_command() {
+        let o = parse_options(
+            &args(&["--pack", "en-es-it-pt", "--language", "es", "a.wav"]),
+            Input::File,
+        )
+        .ok()
+        .unwrap();
+        assert_eq!(
+            (o.pack.as_deref(), o.language.as_deref()),
+            (Some("en-es-it-pt"), Some("es"))
+        );
+        let o = parse_options(&args(&["--pack", "en-fa"]), Input::Microphone)
+            .ok()
+            .unwrap();
+        assert_eq!(o.pack.as_deref(), Some("en-fa"));
+        assert!(matches!(
+            parse_options(&args(&["a.wav", "--pack"]), Input::File),
+            Err(Failure::Usage(_))
+        ));
+    }
+
+    #[test]
+    fn the_pack_to_use_comes_from_the_command_line_first() {
+        let resolve = |o: &Options| pick(Config::default(), o);
+        let o = parse_options(&args(&["a.wav"]), Input::File).ok().unwrap();
+        let (pack, language) = resolve(&o).unwrap();
+        assert_eq!((pack.id, language), (DEFAULT_PACK, "hi"));
+
+        let o = parse_options(&args(&["--pack", "en-ru-uk", "a.wav"]), Input::File)
+            .ok()
+            .unwrap();
+        let (pack, language) = resolve(&o).unwrap();
+        assert_eq!((pack.id, language), ("en-ru-uk", "en"));
+
+        let o = parse_options(
+            &args(&["--pack", "en-ru-uk", "--language", "Russian", "a.wav"]),
+            Input::File,
+        )
+        .ok()
+        .unwrap();
+        assert_eq!(resolve(&o).unwrap().1, "ru");
+
+        let o = parse_options(
+            &args(&["--pack", "en-km", "--language", "hi", "a.wav"]),
+            Input::File,
+        )
+        .ok()
+        .unwrap();
+        let err = resolve(&o).unwrap_err().to_string();
+        assert!(err.contains("en, km"), "{err}");
+
+        let o = parse_options(&args(&["--pack", "nope", "a.wav"]), Input::File)
+            .ok()
+            .unwrap();
+        assert!(resolve(&o).unwrap_err().to_string().contains("nope"));
+
+        // The settings come next: a pack there is used when the command line says nothing.
+        let settings = Config::parse("pack = \"en-fa\"\nlanguage = \"fa\"").unwrap();
+        let o = parse_options(&args(&["a.wav"]), Input::File).ok().unwrap();
+        let (pack, language) = pick(settings, &o).unwrap();
+        assert_eq!((pack.id, language), ("en-fa", "fa"));
     }
 
     #[test]

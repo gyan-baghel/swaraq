@@ -1,0 +1,28 @@
+# The environment the Linux release artifacts are built in.
+#
+# Ubuntu 22.04 on purpose: the binary needs at least the glibc of the machine that built it, and 22.04
+# (glibc 2.35) is old enough to run on Debian 12, Ubuntu 22.04+, Fedora 36+ and anything newer.
+#
+#   podman build -t swaraq-lite-pkg -f packaging/linux/Containerfile packaging/linux
+#   podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out swaraq-lite-pkg \
+#       sh -c 'cp -r /src /build && cd /build && packaging/linux/build.sh all && cp -r dist/. /out/'
+#
+# (The source is copied so the build never writes into your checkout.)
+FROM docker.io/library/ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential pkg-config libasound2-dev ca-certificates curl file binutils git \
+      desktop-file-utils appstream \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+RUN cargo install --locked cargo-deb cargo-generate-rpm \
+ && cargo install --locked cargo-bundle-licenses \
+ && rm -rf /opt/cargo/registry /opt/cargo/git
+
+# After the cargo installs so a change here does not redo them. Full python3: the licence step
+# (licences-to-text.py) needs the standard library's json module, which python3-minimal lacks.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*

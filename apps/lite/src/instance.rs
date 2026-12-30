@@ -25,6 +25,10 @@ fn lock_path() -> PathBuf {
 
 fn open() -> Result<File> {
     let path = lock_path();
+    // A fresh account may not have the cache directory yet.
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
     OpenOptions::new()
         .read(true)
         .write(true)
@@ -81,7 +85,7 @@ pub fn running_pid() -> Option<u32> {
 ///
 /// The daemon is this same program run as `run`, in its own process group and with no terminal
 /// attached, so Ctrl+C and closing the window do not reach it. Its log goes to the log file.
-pub fn start_detached() -> Result<u32> {
+pub fn start_detached(options: &[String]) -> Result<u32> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
@@ -94,6 +98,7 @@ pub fn start_detached() -> Result<u32> {
     let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
     let mut child = std::process::Command::new(exe)
         .arg("run")
+        .args(options)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

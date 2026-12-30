@@ -287,6 +287,10 @@ practice is **not** verified.
 ### I-40 — Packages
 
 - **What:** `.deb`, `.rpm` and AppImage for Linux, and installers for Windows and macOS.
+- **Update (2026-12-31): built for Linux.** `packaging/linux/` now makes a tarball with an installer,
+  a `.deb`, an `.rpm`, an AppImage and a Flatpak, and `.github/workflows/release.yml` builds them on a
+  tag. Built and installed in containers only; the workflow has never run on GitHub. Still open:
+  Windows installer, macOS notarization, code signing (I-33), a Flathub submission, and arm64.
 - **Update (2026-12-30):** a Flatpak is now a good fit, not a poor one. The earlier objection was
   `/dev/uinput` and raw key capture; Linux uses the desktop portals instead, which are what a Flatpak
   sandbox is designed to use. Whether the hotkey and input portals behave inside the sandbox is not
@@ -314,8 +318,12 @@ practice is **not** verified.
 
 - **What:** support the other TinyASR packs beyond `hi-mr-ur`, starting with the English ones, and a
   `--pack` option on `setup` and `run` to pick one.
-- **Decision (2026-12-30):** the `--pack` option is **not built now**; the owner wants it noted for
-  later. Today `pack` is set only in `config.toml`, and the catalog has one pack.
+- **Update (2026-12-31): built.** All 38 upstream packs are in the catalog, and `--pack` works on
+  `setup`, `run`, `start`, `doctor`, `insert-test`, `transcribe`, `bench` and `record` (command line,
+  then `config.toml`, then the default). `swaraq-lite models` lists them. Not built: switching packs
+  while the daemon runs. Recognition was checked only for the four English packs plus Spanish,
+  Italian and Persian, with synthesized speech; quality in the rest is unjudged (I-03).
+- **Earlier (2026-12-30):** `--pack` was deferred. Today `pack` is set only in `config.toml`, and the catalog has one pack.
 - **English:** upstream has `en-es-it-pt`, `en-ru-uk`, `en-fa` and `en-km` (30–33 MB each). Only one
   pack is loaded at a time, so a Hindi user who also needs English would have to switch packs, which
   reloads the model (about 0.4 s). Mixed Hindi and English speech within one sentence is not solved by
@@ -391,14 +399,14 @@ These either prevent a mistake that is expensive to undo, or the app is not usab
 
 ### Later
 
-| Idea                                                                              | Note                                                     |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| I-10 lock mode                                                                    | Toggle mode already covers hands-free use                |
-| I-13 more tray settings                                                           | Including launch at login                                |
-| I-20 preload at login, I-21 low-power mode                                        | Only if M0 shows load time or battery use matters        |
-| I-30 fuzz the model loader, I-33 signed releases                                  | Before wider distribution                                |
-| I-40 packages, I-41 more CPU architectures, I-43 more language packs and `--pack` | After the app works; English is the likeliest first pack |
-| I-31 network-free daemon                                                          | ⚠ Needs a design decision first                         |
+| Idea                                                                                                    | Note                                                                 |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| I-10 lock mode                                                                                          | Toggle mode already covers hands-free use                            |
+| I-13 more tray settings                                                                                 | Including launch at login                                            |
+| I-20 preload at login, I-21 low-power mode                                                              | Only if M0 shows load time or battery use matters                    |
+| I-30 fuzz the model loader, I-33 signed releases                                                        | Before wider distribution                                            |
+| I-40 packages (Linux built), I-41 more CPU architectures, I-43 more language packs and `--pack` (built) | Linux packages and `--pack` exist; the rest waits for real-world use |
+| I-31 network-free daemon                                                                                | ⚠ Needs a design decision first                                     |
 
 ### Not needed, or not now
 

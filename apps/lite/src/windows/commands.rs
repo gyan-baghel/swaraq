@@ -6,7 +6,7 @@ use crate::asr::catalog::{self, Pack};
 use crate::asr::install;
 use crate::asr::source::{DiskSource, ModelSource};
 use crate::cli::{install_pack, mib};
-use crate::config::{self, Config, PasteKey};
+use crate::config::{self, Config, Overrides, PasteKey};
 use crate::daemon;
 use crate::error::{Error, Result};
 use crate::paths;
@@ -22,16 +22,9 @@ fn pack_of(config: &Config) -> Result<&'static Pack> {
     catalog::find(&config.pack).ok_or_else(|| Error::UnknownPack(config.pack.clone()))
 }
 
-/// Load the settings, applying a `--language` given on the command line.
-pub fn load_config(language: Option<&str>) -> Result<Config> {
-    let mut config = Config::load(&config::config_path()?)?;
-    if let Some(language) = language {
-        config.language = language.to_owned();
-        config
-            .validate()
-            .map_err(|e| Error::Config(format!("--language: {e}")))?;
-    }
-    Ok(config)
+/// Load the settings, applying a `--pack` and a `--language` given on the command line.
+pub fn load_config(overrides: Overrides<'_>) -> Result<Config> {
+    Config::load(&config::config_path()?)?.with_overrides(overrides)
 }
 
 /// If this process is the only one on its console, the console was made just for us (a double
@@ -49,24 +42,18 @@ fn close_own_console() {
 
 // ----------------------------------------------------------------- run
 
-/// Run the daemon. `language` is the `--language` option: it wins over everything and is not
-/// remembered. Otherwise the language last chosen from the tray or the shortcut wins over the
-/// settings file.
-pub fn run(language: Option<&str>) -> Result<()> {
-    let config = load_config(language)?;
+/// Run the daemon. `--pack` wins over the settings file. `--language` wins over everything and is
+/// not remembered; otherwise the language last chosen from the tray or the shortcut in this pack
+/// wins over the settings file.
+pub fn run(overrides: Overrides<'_>) -> Result<()> {
+    let config = load_config(overrides)?;
     let pack = pack_of(&config)?;
-    let remembered = if language.is_some() {
-        None
-    } else {
-        State::load(&state::state_path()?)
-            .language
-            .and_then(|code| pack.language_code(&code))
-    };
-    let start_language = remembered
-        .or_else(|| pack.language_code(&config.language))
-        .ok_or_else(|| {
-            Error::Config(format!("language `{}` is not in the pack", config.language))
-        })?;
+    let start_language = state::start_language(
+        &config,
+        pack,
+        &State::load(&state::state_path()?),
+        overrides.language.is_some(),
+    )?;
     let input = DiskSource::new(paths::models_dir()?).open(pack.id)?;
 
     close_own_console();
@@ -80,7 +67,7 @@ pub fn run(language: Option<&str>) -> Result<()> {
             pack,
             input,
             language: start_language,
-            remember_language: language.is_none(),
+            remember_language: overrides.language.is_none(),
         },
         session,
     );
@@ -115,22 +102,40 @@ fn confirm(question: &str, default_yes: bool, assume_yes: bool) -> bool {
     }
 }
 
-/// Everything needed once: settings, model, autostart. Windows asks for no permissions.
-pub fn setup(assume_yes: bool, autostart_flag: Option<bool>) -> Result<()> {
+/// Everything needed once: settings, model, autostart. Windows asks for no permissions. `pack` is
+/// the `--pack` option: it is written into new settings, and installed and checked either way.
+pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>) -> Result<()> {
     let config_file = config::config_path()?;
     if !config_file.exists() {
         if let Some(dir) = config_file.parent() {
             std::fs::create_dir_all(dir)
                 .map_err(|e| Error::io(format!("creating {}", dir.display()), e))?;
         }
-        std::fs::write(&config_file, config::DEFAULT_FILE)
+        let wanted = catalog::find(pack.unwrap_or(catalog::DEFAULT_PACK))
+            .ok_or_else(|| Error::UnknownPack(pack.unwrap_or_default().to_owned()))?;
+        std::fs::write(&config_file, config::default_file_for(wanted))
             .map_err(|e| Error::io(format!("writing {}", config_file.display()), e))?;
         eprintln!("1/3 settings: wrote {}", config_file.display());
     } else {
         eprintln!("1/3 settings: {} (kept)", config_file.display());
     }
-    let config = Config::load(&config_file)?;
+    let saved = Config::load(&config_file)?;
+    let config = saved.clone().with_overrides(Overrides {
+        pack,
+        language: None,
+    })?;
     let pack = pack_of(&config)?;
+    if config.pack != saved.pack {
+        eprintln!(
+            "     Your settings use `{}`. To use `{}` every time, set pack = \"{}\" in {}; \
+             `swaraq-lite run --pack {}` uses it just once.",
+            saved.pack,
+            pack.id,
+            pack.id,
+            config_file.display(),
+            pack.id
+        );
+    }
 
     let models_dir = paths::models_dir()?;
     if install::is_installed(&models_dir, pack) {
@@ -204,7 +209,7 @@ pub fn insert_test(config: &Config, text: Option<&str>, seconds: u64) -> Result<
 
 // -------------------------------------------------------------- doctor
 
-pub fn doctor() -> Result<()> {
+pub fn doctor(pack: Option<&str>) -> Result<()> {
     let mut problems = 0;
     let mut check = |good: bool, label: &str, detail: String| {
         if !good {
@@ -216,19 +221,32 @@ pub fn doctor() -> Result<()> {
     let config_file = config::config_path()?;
     let config = match Config::load(&config_file) {
         Ok(c) => {
-            check(
-                true,
-                "settings",
-                format!(
-                    "{} ({})",
-                    config_file.display(),
-                    if config_file.exists() {
-                        "loaded"
-                    } else {
-                        "not created yet, defaults used"
-                    }
-                ),
-            );
+            let (c, applied) = match c.with_overrides(Overrides {
+                pack,
+                language: None,
+            }) {
+                Ok(c) => (c, true),
+                Err(e) => {
+                    // Say so once; the other checks go on with the defaults.
+                    check(false, "settings", e.to_string());
+                    (Config::default(), false)
+                }
+            };
+            if applied {
+                check(
+                    true,
+                    "settings",
+                    format!(
+                        "{} ({})",
+                        config_file.display(),
+                        if config_file.exists() {
+                            "loaded"
+                        } else {
+                            "not created yet, defaults used"
+                        }
+                    ),
+                );
+            }
             c
         }
         Err(e) => {
@@ -255,14 +273,26 @@ pub fn doctor() -> Result<()> {
         installed,
         "language pack",
         format!(
-            "{} {}",
+            "{} ({}) {}",
             pack.id,
+            pack.label,
             if installed {
                 "installed"
             } else {
-                "missing: run `swaraq-lite setup`"
+                "missing: run `swaraq-lite models install` (or `swaraq-lite setup`)"
             }
         ),
+    );
+    println!(
+        "[info] language: {}",
+        config.language_code(pack).map_or_else(
+            || format!("`{}` is not in the pack", config.language),
+            |code| format!(
+                "{} ({code}); the pack has {}",
+                pack.language_name(code).unwrap_or(code),
+                pack.language_codes()
+            )
+        )
     );
 
     match hotkey::hook_installable() {

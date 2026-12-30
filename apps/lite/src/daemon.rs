@@ -319,12 +319,7 @@ fn switch_language(
         ui.notify("Swaraq Lite", &format!("Language: {name}"));
     }
     if remember {
-        let saved = state::state_path().and_then(|path| {
-            State {
-                language: Some(next.to_owned()),
-            }
-            .save(&path)
-        });
+        let saved = state::state_path().and_then(|path| State::chosen(pack, next).save(&path));
         if let Err(e) = saved {
             log::warn!("could not remember the language: {e}");
         }

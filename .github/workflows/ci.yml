@@ -30,15 +30,15 @@ jobs:
       - run: npx prettier --check "apps/lite/*.md" "apps/lite/docs/*.md" "docs/*.md" README.md AGENTS.md
 
   lite:
-    # Swaraq Lite lives in apps/lite and is its own Cargo workspace. macOS is not listed: there is no
-    # macOS backend yet. The Windows backend has only ever been compiled, never run, so a green
-    # Windows job means "builds and unit tests pass", nothing more.
+    # Swaraq Lite lives in apps/lite and is its own Cargo workspace. The Windows and macOS backends
+    # have only ever been compiled, never run, so a green Windows or macOS job means "builds and unit
+    # tests pass", nothing more.
     name: swaraq-lite ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     defaults:
       run:
         working-directory: apps/lite
@@ -74,3 +74,8 @@ jobs:
 
       - name: Release build
         run: cargo build --locked --release
+
+      # Only checks that the bundle can be assembled; nothing here runs the app.
+      - name: macOS app bundle
+        if: runner.os == 'macOS'
+        run: packaging/macos/build-app.sh target/release/swaraq-lite target/Swaraq-Lite

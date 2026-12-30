@@ -1,0 +1,32 @@
+Swaraq Lite: notices
+====================
+
+Swaraq Lite is declared under the MIT licence (see the package metadata in the source).
+
+Speech recognition
+------------------
+This program contains the tinyasr inference library, copied unmodified from
+https://github.com/dkaraush/tinyasr at commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+(2026-12-29). It is licensed under the Apache License 2.0. The full licence text is in the file
+LICENSE.tinyasr next to this one.
+
+The speech models are NOT part of this package. They are Telegram's TinyASR models
+(https://huggingface.co/TelegramMessenger/TinyASR, Apache-2.0). Swaraq Lite downloads the pack you
+choose the first time you run `swaraq-lite setup`, from a fixed revision, and checks it against a
+SHA-256 before using it.
+
+Credits that go with the models
+-------------------------------
+* Training data: upstream states the models were trained primarily on YODAS v3 (ESPnet,
+  https://huggingface.co/datasets/espnet/yodas3), a corpus of Creative Commons-licensed YouTube audio
+  under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). See the dataset card for per-source
+  attribution.
+* Voice activity detection: Silero VAD (https://github.com/snakers4/silero-vad), MIT licence. It is
+  downloaded together with the model pack.
+
+Rust libraries
+--------------
+The program is statically linked with the Rust libraries listed, with their licence texts, in
+THIRD-PARTY-LICENSES.txt when that file is present in this package. Almost all are MIT or
+Apache-2.0 (or both); a few have other terms: `ring` (Apache-2.0 AND ISC), `webpki-roots`
+(CDLA-Permissive-2.0), `option-ext` (MPL-2.0; used unmodified).
