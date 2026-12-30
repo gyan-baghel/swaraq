@@ -56,7 +56,8 @@ ideas that are not adopted are in [apps/lite/docs/Improvements.md](apps/lite/doc
 
 ## License
 
-The source code is MIT licensed; see [LICENSE](LICENSE). This is an engineering summary, not legal
+The source code is declared MIT in `apps/lite/Cargo.toml` and the `package.json` files; there is no
+licence text file in the repository at the moment. This is an engineering summary, not legal
 advice. Licences below were read from each dependency's own metadata (`cargo metadata`, npm
 `package.json`, or the licence file shipped with the asset), not assumed.
 
