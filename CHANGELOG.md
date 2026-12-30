@@ -5,7 +5,22 @@ All notable changes to Swaraq are recorded here. This project adheres to
 
 ## [Unreleased]
 
+### Removed
+
+- **The Tauri desktop app (`apps/desktop`) has been removed from the tree.** Swaraq Lite
+  (`apps/lite`) is the product in this repository now. What went with it: the Nemotron, Parakeet
+  and SraVaani models, English support, the settings window and history, and the Windows and macOS
+  desktop builds. The code remains in the git history before the commit that removed it.
+
 ### Added
+
+- **Swaraq Lite** (`apps/lite`): a small, offline dictation tool for Hindi, Marathi and Urdu on
+  Telegram's TinyASR, written in Rust as its own Cargo workspace. Hold a key, speak, release, and
+  the text is pasted where your cursor is. On Linux (tested on GNOME Wayland) it has a terminal
+  shortcut, clipboard restore, a cancel key, a language key and a tray icon; a Windows backend
+  compiles but has never been run. See `apps/lite/README.md`.
+
+### Added in the desktop app, before its removal
 
 - TinyASR (Telegram) for Hindi, Marathi and Urdu: a 34 MB int4 model with live
   partial text that is revised as you speak. Downloads can now be gzipped.
@@ -21,7 +36,7 @@ All notable changes to Swaraq are recorded here. This project adheres to
   now stated before a model download begins.
 - `SECURITY.md` and `THIRD_PARTY.md`.
 
-### Changed
+### Changed in the desktop app, before its removal
 
 - Rebuilt the interface on a neutral graphite palette with semantic design
   tokens; every colour now comes from one place and flips for dark mode.
@@ -33,14 +48,14 @@ All notable changes to Swaraq are recorded here. This project adheres to
   every appearance.
 - App icon and marketing site rebuilt on the same palette.
 
-### Fixed
+### Fixed in the desktop app, before its removal
 
 - Secondary text failed WCAG AA contrast throughout the app and the site.
 - Keyboard focus was invisible on most controls.
 - Copying settings, diagnostics and imported preferences gave no confirmation.
 - The marketing site advertised the wrong hold key.
 
-### Removed
+### Removed in the desktop app, before its removal
 
 - A "Live / Dictate" control on the home screen that was never wired to
   anything.

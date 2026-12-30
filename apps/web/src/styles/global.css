@@ -9,11 +9,9 @@
 }
 
 /*
- * The same palette the desktop app ships, so the site and the product cannot
- * drift apart. Token names and values are copied verbatim from
- * `apps/desktop/src/assets/global.css`; the only difference is that the site
- * follows the OS via `prefers-color-scheme` rather than an in-app class,
- * because there is no appearance setting to honour here.
+ * The palette is the one the former desktop app used (`apps/desktop` was removed
+ * from this repository; see the git history), kept so the site stays
+ * consistent. The site follows the OS via `prefers-color-scheme`.
  *
  * Greys are deliberately neutral — zero hue — so the only colour on the page
  * is state. Never write a raw hex in markup.

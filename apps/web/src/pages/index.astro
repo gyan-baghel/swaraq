@@ -3,17 +3,11 @@ import "../styles/global.css";
 
 import ArrowRight from "@lucide/astro/icons/arrow-right";
 import Check from "@lucide/astro/icons/check";
-import Clock from "@lucide/astro/icons/clock";
-import Copy from "@lucide/astro/icons/copy";
 import Cpu from "@lucide/astro/icons/cpu";
 import Download from "@lucide/astro/icons/download";
 import Keyboard from "@lucide/astro/icons/keyboard";
 import Mic from "@lucide/astro/icons/mic";
-import Minus from "@lucide/astro/icons/minus";
-import Settings from "@lucide/astro/icons/settings";
 import ShieldCheck from "@lucide/astro/icons/shield-check";
-import Square from "@lucide/astro/icons/square";
-import X from "@lucide/astro/icons/x";
 
 // TODO(gyanendra): point at the real repository before launch — these three
 // links currently land on github.com itself.
@@ -23,12 +17,11 @@ const REPO_URL = "https://github.com";
 // URLs must be absolute, so a placeholder produces wrong social cards.
 const SITE_URL = "https://swaraq.app";
 const DESCRIPTION =
-  "Swaraq is private, local-first voice dictation for your desktop. Hold Right Ctrl, speak, and the text appears in whatever app you are using.";
+  "Swaraq Lite is private, offline voice dictation for Hindi, Marathi and Urdu. Hold Ctrl+Alt+Space, speak, and the text appears where your cursor is.";
 const year = new Date().getFullYear();
 
-// The level meter that closes the hero. Mirrors the app's HUD, which draws 28
-// bars that peak in the middle so the whole row moves on quiet speech rather
-// than only the edges.
+// The level meter that closes the hero: bars that peak in the middle, so the
+// whole row moves on quiet speech rather than only the edges.
 const BAR_COUNT = 32;
 const bars = Array.from({ length: BAR_COUNT }, (_, index) => {
   const distance = Math.abs(index - (BAR_COUNT - 1) / 2) / ((BAR_COUNT - 1) / 2);
@@ -43,19 +36,19 @@ const features = [
     number: "01",
     icon: Keyboard,
     title: "Hold. Speak. Done.",
-    copy: "Hold Right Ctrl, say what you mean, and release. Swaraq types it wherever your cursor already is.",
+    copy: "Hold Ctrl+Alt+Space, say what you mean, and release. Swaraq Lite pastes it wherever your cursor already is.",
   },
   {
     number: "02",
     icon: Cpu,
     title: "Stays on your device",
-    copy: "Your audio never leaves your computer. Transcription runs locally on NVIDIA Nemotron and Parakeet speech models.",
+    copy: "Your audio never leaves your computer. Transcription runs locally on Telegram’s TinyASR model, which understands Hindi, Marathi and Urdu.",
   },
   {
     number: "03",
     icon: ShieldCheck,
     title: "Nothing to sign up for",
-    copy: "No account, no telemetry, no upload. The app reaches the network once, to fetch the model you choose.",
+    copy: "No account, no telemetry, no upload. The app reaches the network once, to download a 32 MB language pack.",
   },
 ];
 ---
@@ -115,8 +108,9 @@ const features = [
           </h1>
 
           <p class="mt-6 max-w-lg text-lg leading-8 text-muted">
-            Hold a key, speak naturally, and Swaraq types it into whatever
-            window you are already in — without sending a word to the cloud.
+            Hold a key, speak Hindi, Marathi or Urdu, and Swaraq Lite pastes it
+            into whatever window you are already in — without sending a word to
+            the cloud.
           </p>
 
           <div id="download" class="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -125,7 +119,7 @@ const features = [
               class="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover"
             >
               <Download class="size-4" stroke-width={1.75} />
-              Download for desktop
+              Get Swaraq Lite
             </a>
             <a
               href="#how"
@@ -137,55 +131,41 @@ const features = [
           </div>
 
           <p class="mt-4 text-sm text-subtle">
-            Free and open source · Runs entirely on your own machine
+            Free and open source · Linux first (GNOME on Wayland) · Windows build untested
           </p>
         </div>
 
         <!--
-          A faithful reduction of the actual app window, not a generic mockup:
-          same title bar controls, same hold-to-talk headline, same scratchpad
-          panel. If the product UI changes, this has to change with it.
+          What Swaraq Lite looks like in use: it has no window, only a shortcut
+          and the text field you are already in. If the shortcuts change, this
+          has to change with them.
         -->
         <div class="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-surface" role="img"
-          aria-label="The Swaraq window: a microphone button above the instruction to hold Right Ctrl to dictate, and a scratchpad showing the last transcript.">
-          <div class="flex h-11 items-center gap-2 border-b border-line px-3">
-            <svg viewBox="85 159 342 178" class="h-3 w-auto text-ink" fill="none" stroke="currentColor"
-              stroke-width="46" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M108 256l50-58 50 116 50-132 50 132 50-116 46 58" />
-            </svg>
-            <span class="flex-1 text-sm font-semibold tracking-[-0.01em]">Swaraq</span>
-            <span class="flex items-center gap-0.5 text-subtle" aria-hidden="true">
-              <Clock class="size-4" stroke-width={1.75} />
-              <Settings class="size-4" stroke-width={1.75} />
-              <Minus class="ml-1 size-4" />
-              <Square class="size-3.5" stroke-width={1.75} />
-              <X class="size-4" />
-            </span>
-          </div>
-
+          aria-label="Hold Ctrl, Alt and Space and speak; the Hindi sentence appears in the text field you were typing in.">
           <div class="flex flex-col items-center gap-6 px-6 py-10 text-center">
             <span class="grid size-24 place-items-center rounded-full border border-line bg-surface text-accent">
               <Mic class="size-10" stroke-width={1.5} aria-hidden="true" />
             </span>
 
             <div>
-              <p class="text-xl font-semibold tracking-[-0.02em]">
-                Hold <kbd class="inline-flex h-7 items-center rounded-md border border-line-strong bg-surface px-1.5 align-middle font-sans text-base font-semibold">Right Ctrl</kbd> to dictate
+              <p class="flex flex-wrap items-center justify-center gap-1.5 text-xl font-semibold tracking-[-0.02em]">
+                Hold
+                <kbd class="inline-flex h-7 items-center rounded-md border border-line-strong bg-surface px-1.5 font-sans text-base font-semibold">Ctrl</kbd>
+                <kbd class="inline-flex h-7 items-center rounded-md border border-line-strong bg-surface px-1.5 font-sans text-base font-semibold">Alt</kbd>
+                <kbd class="inline-flex h-7 items-center rounded-md border border-line-strong bg-surface px-1.5 font-sans text-base font-semibold">Space</kbd>
               </p>
               <p class="mx-auto mt-2 max-w-xs text-sm leading-6 text-muted">
-                Speak, then release — Swaraq types the text into whatever window
-                you are in.
+                Speak, then release — the text is pasted into the window you
+                are in.
               </p>
             </div>
 
             <div class="w-full overflow-hidden rounded-[10px] border border-line text-left">
-              <div class="flex items-center gap-2 border-b border-line px-3 py-2">
-                <span class="flex-1 text-xs font-semibold tracking-wide text-subtle uppercase">Scratchpad</span>
-                <Copy class="size-4 text-subtle" stroke-width={1.75} aria-hidden="true" />
+              <div class="border-b border-line px-3 py-2">
+                <span class="text-xs font-semibold tracking-wide text-subtle uppercase">Any text field</span>
               </div>
-              <p class="px-3 py-2.5 text-sm leading-6">
-                Let’s turn that idea into something clear, useful, and ready to
-                share.
+              <p class="px-3 py-2.5 text-sm leading-6" lang="hi">
+                नमस्ते, यह स्वरक लाइट का परीक्षण है।
               </p>
             </div>
           </div>
@@ -262,8 +242,8 @@ const features = [
               {
                 [
                   "Audio is never written to disk",
-                  "Transcripts stay on this device, and only if you ask",
-                  "The network is used once, to download a model",
+                  "Transcripts are not saved anywhere",
+                  "The network is used once, to download the language pack",
                 ].map((item) => (
                   <li class="flex items-start gap-2.5">
                     <Check class="mt-0.5 size-4 shrink-0 text-success" stroke-width={2} aria-hidden="true" />
@@ -280,9 +260,9 @@ const features = [
               Fast because it’s local.<br />Private by default.
             </h2>
             <p class="mt-5 max-w-xl text-lg leading-8 text-muted">
-              Swaraq uses on-device NVIDIA Nemotron and Parakeet models. Your
-              words stay close, latency stays low, and dictation keeps feeling
-              immediate.
+              Swaraq Lite runs Telegram’s TinyASR on your own processor: a
+              32 MB download and about 120 MB of memory. A short sentence is
+              recognised in well under half a second.
             </p>
             <a
               href={REPO_URL}

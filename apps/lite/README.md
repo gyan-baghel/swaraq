@@ -13,27 +13,18 @@ _A very small, native, private dictation tool. Hold a key, speak, release — th
 
 ## What this is
 
-Swaraq Lite is a second app in this repository, next to the Tauri-based [desktop app](../desktop).
-It does the same job — on-device dictation into any window — with one deliberate constraint:
+Swaraq Lite is the app in this repository. It was built beside a larger Tauri desktop app
+(`apps/desktop`, with Nemotron, Parakeet and SraVaani models, English, and a settings window), which
+has since been removed from the tree; it stays in the git history. Lite does the same core job, on-device dictation
+into any window, with one deliberate constraint:
 
 **It uses [TinyASR](https://github.com/dkaraush/tinyasr) as its only speech engine, and is a single
-native Rust binary.**
+native Rust binary.** There is no webview and no ONNX Runtime; it needs Rust to build and about 120 MiB
+of memory to run, and a language pack is 30 to 38 MiB instead of 132 MB to 2.6 GB.
 
-|              | Swaraq (`apps/desktop`)                                | Swaraq Lite (`apps/lite`)                                  |
-| ------------ | ------------------------------------------------------ | ---------------------------------------------------------- |
-| Shell        | Tauri 2 + a webview (WebKitGTK, WebView2, WKWebView)   | None. Tray icon and hotkey; an optional tiny overlay later |
-| UI           | React 19, Vite, Tailwind                               | Config file and tray menu                                  |
-| Inference    | ONNX Runtime (`ort`) via `parakeet-rs`, several models | TinyASR's own runtime, one engine                          |
-| Model size   | 132 MB to 2.6 GB                                       | 30–38 MiB per language pack                                |
-| Build needs  | Node, Rust, system webview libraries                   | Rust                                                       |
-| Hold-to-talk | Linux only today                                       | Linux first, then Windows and macOS                        |
-
-The goal is not to replace the desktop app. It is the smallest thing that does the job well, for
-people who want dictation without a browser engine in the process.
-
-**It is independent of the other apps.** It is its own Cargo workspace with its own `Cargo.lock` and
+**It is a self-contained Cargo project.** It is its own Cargo workspace with its own `Cargo.lock` and
 its own vendored copy of TinyASR (`vendor/tinyasr`), and nothing outside `apps/lite` is a
-dependency. It builds with `cargo build` from this folder alone. See
+dependency (the website in `apps/web` is separate). It builds with `cargo build` from this folder alone. See
 [Architecture.md](Architecture.md#reuse-from-the-desktop-app).
 
 ## Why TinyASR
@@ -79,7 +70,8 @@ What the upstream project documents, and what we are relying on:
 ### Non-goals
 
 - A settings GUI, history browser or onboarding wizard. Configuration is a TOML file plus a tray menu.
-- Any other speech engine. If a model is not TinyASR, it belongs in the desktop app.
+- Any other speech engine. A model that is not TinyASR would need a different app; the former
+  desktop app, which had several engines, is in the git history.
 - Cloud transcription, accounts, telemetry or auto-update.
 - LLM post-processing, command mode, or "replace the selected text" editing.
 - Mobile and browser builds, even though TinyASR itself can target WebAssembly.
@@ -358,4 +350,4 @@ cross-compile with `--target x86_64-pc-windows-gnu`, then run `swaraq-lite setup
 doctor`. Please report what breaks.
 
 The `apps/*` npm workspace glob matches this folder, but npm ignores directories without a
-`package.json`, so adding it does not affect the web or desktop builds.
+`package.json`, so adding it does not affect the web build.

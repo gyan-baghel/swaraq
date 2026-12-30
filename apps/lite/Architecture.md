@@ -843,6 +843,9 @@ mistake and ask whether to roll it back, as the warning in the size-options sect
 
 ## Reuse from the desktop app
 
+> **Note (2026-12-30):** `apps/desktop` has been removed from the tree. The paths below point
+> into its last commit in the git history, not into the working copy.
+
 The desktop app has 2,000+ lines of platform code that this project needs, written and debugged
 already:
 
