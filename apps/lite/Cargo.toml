@@ -1,0 +1,49 @@
+[package]
+name = "swaraq-lite"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A tiny, offline dictation app for Hindi, Marathi and Urdu, built on Telegram's TinyASR."
+license = "MIT"
+publish = false
+
+# This crate is its own workspace root. Without this line Cargo would look upwards for a parent
+# workspace, and Swaraq Lite must build on its own: nothing outside `apps/lite` is a dependency.
+[workspace]
+# A path dependency inside the workspace folder would otherwise become a member, and Cargo would
+# then warn about the profile section in the vendored crate's untouched Cargo.toml.
+exclude = ["vendor/tinyasr"]
+
+[lib]
+name = "swaraq_lite"
+path = "src/lib.rs"
+
+[[bin]]
+name = "swaraq-lite"
+path = "src/main.rs"
+
+# Features are reserved for the size options in Architecture.md and are deliberately not declared
+# here: `fetch-curl` and `embed-model` must not exist until the owner reopens that decision.
+[dependencies]
+tinyasr = { path = "vendor/tinyasr" }
+sha2 = "0.10"
+flate2 = "1"
+# `ring` instead of ureq's default `aws-lc-rs`: smaller, and it builds without cmake.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+hound = "3"
+thiserror = "2"
+dirs = "6"
+cpal = "0.18"
+rubato = "5"
+audioadapter-buffers = "5"
+
+# TinyASR's kernels are written for the optimizer; unoptimized they are too slow to use.
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+# `panic = "abort"` is decided in M2, once the audio and hotkey threads exist (Architecture.md).

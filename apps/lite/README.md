@@ -1,0 +1,233 @@
+# Swaraq Lite
+
+_A very small, native, private dictation tool. Hold a key, speak, release — the words appear where your cursor is._
+
+> **Status: M0 and M1 are built; the dictation app itself is not.** What runs today is the command
+> line: install a language pack, transcribe a recording, record from the microphone and transcribe
+> it, benchmark. There is no hotkey, tray or text insertion in the app yet (that is M2); how it will
+> insert text on GNOME has been tested separately (see `spikes/` and Architecture.md).
+> [Architecture.md](Architecture.md) describes the whole design and the milestones. "Swaraq Lite"
+> is a working name.
+
+## What this is
+
+Swaraq Lite is a second app in this repository, next to the Tauri-based [desktop app](../desktop).
+It does the same job — on-device dictation into any window — with one deliberate constraint:
+
+**It uses [TinyASR](https://github.com/dkaraush/tinyasr) as its only speech engine, and is a single
+native Rust binary.**
+
+|              | Swaraq (`apps/desktop`)                                | Swaraq Lite (`apps/lite`)                                  |
+| ------------ | ------------------------------------------------------ | ---------------------------------------------------------- |
+| Shell        | Tauri 2 + a webview (WebKitGTK, WebView2, WKWebView)   | None. Tray icon and hotkey; an optional tiny overlay later |
+| UI           | React 19, Vite, Tailwind                               | Config file and tray menu                                  |
+| Inference    | ONNX Runtime (`ort`) via `parakeet-rs`, several models | TinyASR's own runtime, one engine                          |
+| Model size   | 132 MB to 2.6 GB                                       | 30–38 MiB per language pack                                |
+| Build needs  | Node, Rust, system webview libraries                   | Rust                                                       |
+| Hold-to-talk | Linux only today                                       | Linux first, then Windows and macOS                        |
+
+The goal is not to replace the desktop app. It is the smallest thing that does the job well, for
+people who want dictation without a browser engine in the process.
+
+**It is independent of the other apps.** It is its own Cargo workspace with its own `Cargo.lock` and
+its own vendored copy of TinyASR (`vendor/tinyasr`), and nothing outside `apps/lite` is a
+dependency. It builds with `cargo build` from this folder alone. See
+[Architecture.md](Architecture.md#reuse-from-the-desktop-app).
+
+## Why TinyASR
+
+TinyASR is Telegram's on-device speech recognizer: int4 Zipformer models, a Rust library with SIMD
+kernels, and **no runtime dependencies**. It reads its own model format and runs Silero VAD itself,
+so none of the ONNX Runtime stack comes along.
+
+What the upstream project documents, and what we are relying on:
+
+- About **30–38 MiB per model** and **about 120 MiB of RAM**, for 75 languages in language packs.
+- **Streaming and full-context modes.** A live `Session` produces text while you speak; a
+  `Transcription` re-decodes a finished recording with more context.
+- Punctuation, capitalisation, word timestamps and end-of-turn detection built in.
+- Speed figures from upstream's own benchmarks: roughly 48× realtime on a Samsung Galaxy Z Fold7 and
+  roughly 155× realtime on Apple M5 Pro (4 threads). **We have not measured it on our own targets**;
+  that is the first benchmark we will take (see the roadmap).
+- **Licence: Apache-2.0**, code and weights, since upstream's commit `ded454f` (2026-12-29). Earlier
+  commits and the crates.io `0.1.0` release are **GPL**; we must never depend on those. See
+  [Licensing](#licensing).
+
+## What we are trying to achieve
+
+1. **Hold-to-talk dictation that works in every application.** Press and hold a key, speak, release.
+   The text is inserted into whichever window has focus.
+2. **Private by construction.** Audio is processed in memory and never written to disk or sent
+   anywhere. After the one-time model download the app needs no network.
+3. **Small.** A single binary with no webview, no JavaScript and no ML runtime. Targets (to be
+   verified, not yet measured):
+   - binary under 10 MB, stripped, not counting the model;
+   - nothing but a tray icon running while idle, with the model unloaded after a configurable period;
+   - roughly 120 MiB resident while the model is loaded (upstream's figure);
+   - no CPU use while idle.
+4. **Good for Indian languages first.** TinyASR's Hindi, Marathi and Urdu pack is 30.4 MiB and, per
+   upstream's FLEURS benchmark, scores well against the platform recognizers it was compared with.
+   Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia and Assamese ship in other
+   packs, and English is in the `en-*` packs. Everything TinyASR supports is reachable by choosing a
+   pack.
+5. **Honest about hard problems.** Typing non-Latin text into other applications is the hardest part
+   of this project, and so is global hold-to-talk on Wayland, Windows and macOS. Those are design
+   problems we name up front in [Architecture.md](Architecture.md), not details to discover late.
+
+### Non-goals
+
+- A settings GUI, history browser or onboarding wizard. Configuration is a TOML file plus a tray menu.
+- Any other speech engine. If a model is not TinyASR, it belongs in the desktop app.
+- Cloud transcription, accounts, telemetry or auto-update.
+- LLM post-processing, command mode, or "replace the selected text" editing.
+- Mobile and browser builds, even though TinyASR itself can target WebAssembly.
+
+## How it works, briefly
+
+```
+ hold key ─► microphone ─► resample to 16 kHz mono ─► TinyASR ─► text ─► focused window
+ (evdev, hook,    (cpal)        (rubato)             (Session or      (type or paste)
+  event tap)                                          Transcription)
+```
+
+1. A global key listener reports key **down** and key **up**.
+2. On key down the microphone opens at once and audio is converted to 16 kHz mono. Audio is held
+   while the model loads, so the start of a sentence is not lost.
+3. TinyASR turns it into words. Words marked _Commit_ are final and never change; _Partial_ words
+   are provisional and may be shown in an overlay.
+4. On key up the recording is finalised and the text is inserted into the focused application. A
+   press shorter than about 300 ms is treated as an accident and discarded.
+
+Two decoding modes are planned. **On-release** decodes with TinyASR's more accurate full-context
+pass, working through finished sentences while you are still speaking, and inserts everything in one
+go when you let go. **Live** streams committed text into the window
+as you speak. Details and trade-offs are in [Architecture.md](Architecture.md#decoding-modes).
+
+## Tech stack
+
+| Concern                           | Choice                                                                                                  | Why                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Language                          | Rust, edition 2024 (stable ≥ 1.85)                                                                      | TinyASR is edition 2024; one toolchain, one binary                                   |
+| Speech recognition                | `tinyasr`, vendored                                                                                     | Zero dependencies, Apache-2.0 at the pinned commit                                   |
+| Audio capture                     | `cpal`                                                                                                  | The same crate the desktop app already uses and has tested                           |
+| Resampling                        | `rubato`                                                                                                | Same; pure Rust                                                                      |
+| Hotkey, Linux                     | `evdev`                                                                                                 | Sees key release on Wayland and X11 alike, below the compositor                      |
+| Hotkey, Windows and macOS         | Native hook / event tap (to be chosen)                                                                  | Neither can report key release through a normal shortcut API                         |
+| Text insertion, Linux             | The RemoteDesktop and Clipboard portals (set the clipboard, send Ctrl+V); `/dev/uinput` as the fallback | Spiked on GNOME: works for Hindi, Marathi and Urdu, and the permission is remembered |
+| Text insertion, Windows and macOS | `enigo`                                                                                                 | Types Unicode directly; already used by the desktop app                              |
+| Clipboard                         | `arboard`                                                                                               | Fallback and paste path                                                              |
+| Tray                              | `ksni` on Linux, `tray-icon` on Windows and macOS (candidates)                                          | Avoids pulling GTK into a lightweight Linux build                                    |
+| Model download                    | A small blocking HTTP client with rustls, plus `sha2` and `flate2`                                      | Pinned revision, checksum, gunzip; no async runtime                                  |
+| Config                            | `serde` + `toml`                                                                                        | A human-editable file                                                                |
+| Concurrency                       | Plain threads and channels                                                                              | No async runtime is needed                                                           |
+
+The reasoning behind each row, including the alternatives rejected, is in
+[Architecture.md](Architecture.md#technology-choices). Candidates are marked as candidates there;
+only the crates the desktop app already uses are pinned to known-working versions.
+
+## Languages
+
+TinyASR ships **language packs**, not single-language models, and a session recognizes **exactly
+one** language chosen from the pack. A pack is one file, so you download only what you need.
+
+| Pack                | Languages                                           | Size     |
+| ------------------- | --------------------------------------------------- | -------- |
+| `hi-mr-ur`          | Hindi, Marathi, Urdu                                | 30.4 MiB |
+| `ta-te-kn-ml`       | Tamil, Telugu, Kannada, Malayalam                   | 37.0 MiB |
+| `gu-bn-pa-si-or-as` | Gujarati, Bengali, Punjabi, Sinhala, Odia, Assamese | 36.5 MiB |
+| `bn`                | Bengali                                             | 34.2 MiB |
+| `en-es-it-pt`       | English, Spanish, Italian, Portuguese               | 30.7 MiB |
+
+Sizes are upstream's published figures. The full list of 75 languages is in upstream's README. The
+first milestone ships `hi-mr-ur` only; adding a pack means pinning its checksum, which we will
+verify before listing it.
+
+**Choosing the language.** There is no auto-detect in a live session, because the language is needed
+before the first word. The default is a language in the config file. TinyASR has a separate 4 MiB
+language-ID model that could pick one from the first second of speech; whether to use it is an open
+question in the architecture.
+
+## Platform support (planned)
+
+|                          | Linux                                 | Windows                 | macOS                                   |
+| ------------------------ | ------------------------------------- | ----------------------- | --------------------------------------- |
+| Development target       | **first**                             | second                  | third                                   |
+| Hold-to-talk             | `evdev` (one-time input-device grant) | low-level keyboard hook | event tap (Input Monitoring permission) |
+| Typing Latin text        | portal or `uinput`                    | `SendInput`             | CGEvent                                 |
+| Typing Hindi, Urdu, etc. | open problem, see Architecture        | Unicode `SendInput`     | CGEvent Unicode string                  |
+| Tray                     | StatusNotifierItem                    | Shell notify icon       | Menu bar item                           |
+
+Nothing here is verified on real hardware yet. Linux is first because that is where this project is
+developed.
+
+## Licensing
+
+- **Swaraq Lite** is MIT, like the rest of the repository.
+- **TinyASR code and models** are Apache-2.0 from upstream commit `ded454f` (2026-12-29) onward; we
+  vendor `c2e03f2`, which is after it. Apache-2.0 requires keeping the licence text with the source;
+  the vendored copy does that.
+- **Do not use the crates.io `tinyasr` 0.1.0 release.** It is GPL-3.0-or-later. Upstream relicensed
+  to Apache-2.0 afterwards and, at the time of writing, has not published a new release.
+- **Do not add `tinyasr` as a git dependency.** Upstream's repository holds every language pack and
+  is about 2 GB; cargo would clone all of it. Vendor the source instead.
+- **Silero VAD**, which ships with the models, is MIT.
+- TinyASR's training data includes YODAS v3, which is CC BY 3.0. Upstream points to the dataset card
+  for attribution, and we will carry that attribution in `THIRD_PARTY.md`.
+
+This is an engineering summary, not legal advice.
+
+## Roadmap
+
+| Milestone           | Outcome                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **M0 Foundations**  | Cargo project, model download with checksum, `transcribe file.wav` prints text, `bench` reports speed and memory |
+| **M1 Microphone**   | Record from the mic and transcribe on release, from the command line                                             |
+| **M2 Linux daemon** | Hold-to-talk, text insertion, tray icon, config file, first-run model download from the tray                     |
+| **M3 Live mode**    | Streaming commits and an optional partial-text overlay                                                           |
+| **M4 Windows**      | Keyboard hook, Unicode typing                                                                                    |
+| **M5 macOS**        | Event tap, Accessibility and Input Monitoring                                                                    |
+| **M6 Release**      | CI for three platforms, a binary-size gate, packages                                                             |
+
+Acceptance criteria for each are in [Architecture.md](Architecture.md#milestones-and-acceptance).
+
+Ideas beyond this roadmap, none of them approved, are collected in
+[Improvements.md](Improvements.md).
+
+## Repository layout
+
+```
+apps/lite/
+├── README.md          this file
+├── Architecture.md    design, decisions, risks, milestones
+├── Improvements.md    backlog of ideas, none adopted
+├── Cargo.toml         its own workspace root; no dependency outside this folder
+├── Cargo.lock
+├── rust-toolchain.toml
+├── vendor/tinyasr/    Telegram's TinyASR, unmodified, with VENDORED.md
+└── src/               what exists today is listed in Architecture.md
+```
+
+## Try it (M0, M1)
+
+Needs Rust 1.85 or newer. From this folder:
+
+```sh
+cargo build --release
+./target/release/swaraq-lite models install          # about 32 MiB, checksum-verified
+./target/release/swaraq-lite transcribe clip.wav     # any WAV; Hindi by default
+./target/release/swaraq-lite transcribe clip.wav --language mr
+./target/release/swaraq-lite bench clip.wav          # load time, real-time factor, peak memory
+./target/release/swaraq-lite devices                 # list microphones
+./target/release/swaraq-lite record                  # speak, press Enter, read the text
+./target/release/swaraq-lite record --save last.wav --max-seconds 30
+```
+
+On Linux the build needs the ALSA development files (`alsa-lib-devel` on Fedora, `libasound2-dev`
+on Debian and Ubuntu), and the binary links `libasound.so.2` at run time, which every desktop
+distribution ships. TinyASR itself has no runtime dependencies.
+
+Models go in `~/.local/share/swaraq-lite` (or the platform's equivalent); set `SWARAQ_LITE_DATA` to
+put them elsewhere.
+
+The `apps/*` npm workspace glob matches this folder, but npm ignores directories without a
+`package.json`, so adding it does not affect the web or desktop builds.
