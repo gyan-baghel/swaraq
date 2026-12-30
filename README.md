@@ -17,11 +17,11 @@ in well under half a second.
 
 ## Repository
 
-| Folder                 | What it is                                                         |
-| ---------------------- | ------------------------------------------------------------------ |
-| [apps/lite](apps/lite) | Swaraq Lite: the app (Rust, its own Cargo workspace), docs, spikes |
-| [apps/web](apps/web)   | The marketing and privacy site (Astro)                             |
-| [docs](docs)           | Repository-level notes: changelog and security policy              |
+| Folder                 | What it is                                                               |
+| ---------------------- | ------------------------------------------------------------------------ |
+| [apps/lite](apps/lite) | Swaraq Lite: the app (Rust, its own Cargo workspace) and its design docs |
+| [apps/web](apps/web)   | The marketing and privacy site (Astro)                                   |
+| [docs](docs)           | Repository-level notes: changelog and security policy                    |
 
 The earlier Tauri desktop app (`apps/desktop`: Nemotron, Parakeet and SraVaani models, English, a
 settings window) was removed from the tree. It is still in the git history; see
