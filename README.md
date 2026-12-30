@@ -21,10 +21,11 @@ in well under half a second.
 | ---------------------- | ------------------------------------------------------------------ |
 | [apps/lite](apps/lite) | Swaraq Lite: the app (Rust, its own Cargo workspace), docs, spikes |
 | [apps/web](apps/web)   | The marketing and privacy site (Astro)                             |
+| [docs](docs)           | Repository-level notes: changelog and security policy              |
 
 The earlier Tauri desktop app (`apps/desktop`: Nemotron, Parakeet and SraVaani models, English, a
 settings window) was removed from the tree. It is still in the git history; see
-[CHANGELOG.md](CHANGELOG.md).
+[docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Quick start (Linux)
 
@@ -93,4 +94,4 @@ LGPL option beside MIT and Apache-2.0, of which we use MIT.
 [SIL Open Font License 1.1](apps/web/public/fonts/Figtree/OFL.txt), whose text ships beside the font
 files in `apps/web/public/fonts/Figtree/`.
 
-Security reports: see [SECURITY.md](SECURITY.md).
+Security reports: see [docs/SECURITY.md](docs/SECURITY.md).
