@@ -225,6 +225,15 @@ pub fn autostart(enabled: bool) -> Result<()> {
     Ok(())
 }
 
+/// `swaraq-lite start`: run the daemon in the background.
+pub fn start() -> Result<()> {
+    let pid = crate::instance::start_detached()?;
+    eprintln!(
+        "Swaraq Lite is running in the background (process {pid}). `swaraq-lite stop` ends it."
+    );
+    Ok(())
+}
+
 /// `swaraq-lite stop`: end the running daemon.
 pub fn stop() -> Result<()> {
     let pid = crate::instance::stop()?;

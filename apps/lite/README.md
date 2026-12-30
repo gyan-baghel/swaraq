@@ -263,6 +263,10 @@ You do not need a terminal after `setup`:
 
 - **Start it from the app menu:** `setup` installs a "Swaraq Lite" entry, so press Super and type
   "Swaraq". Launching it again while it runs does nothing (it says it is already running).
+- **Start it from a terminal and keep the terminal free:** `swaraq-lite start` runs the daemon in the
+  background and returns at once. Closing the window or pressing Ctrl+C afterwards does not stop it.
+  (`swaraq-lite run` is the foreground version: it keeps the terminal and prints the log, which is
+  useful when something is wrong.)
 - **Start it at login:** `swaraq-lite autostart on` (and `off` to undo). `setup --autostart` does the
   same.
 - **Stop it:** choose Quit from the tray menu, or run `swaraq-lite stop`.

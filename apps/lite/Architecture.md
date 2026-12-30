@@ -734,6 +734,7 @@ Subcommands, so each stage can be run and debugged alone (this is how M0 and M1 
 | `swaraq-lite devices`           | ✔ List microphones                                                   |
 | `swaraq-lite models`            | ✔ List, install, remove packs (`verify` is not built yet)            |
 | `swaraq-lite bench`             | ✔ Report real-time factor, load time and memory (Linux)              |
+| `swaraq-lite start`             | ✔ Run the daemon in the background (Linux)                           |
 | `swaraq-lite stop`              | ✔ End the running daemon (Linux)                                     |
 | `swaraq-lite autostart on\|off` | ✔ Start the daemon at login, or stop doing so (Linux)                |
 | `swaraq-lite doctor`            | ✔ Check session, config, model, portals, permission, mic, key repeat |

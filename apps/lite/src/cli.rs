@@ -32,6 +32,7 @@ USAGE:
     swaraq-lite setup [--yes] [--autostart|--no-autostart]
                                               One-time setup: settings, model, desktop entry, permissions
     swaraq-lite run [--language CODE]         Run the dictation daemon: hold the shortcut, speak, release
+    swaraq-lite start                         Run the daemon in the background and give the terminal back (Linux)
     swaraq-lite stop                          End the running daemon (Linux)
     swaraq-lite autostart on|off              Start the daemon at login, or stop doing so (Linux)
     swaraq-lite insert-test [TEXT]            Paste a sample sentence after a countdown, to test insertion
@@ -99,7 +100,7 @@ fn dispatch(args: &[String]) -> std::result::Result<(), Failure> {
         Some("transcribe") => transcribe(rest(), false),
         Some("bench") => transcribe(rest(), true),
         Some("devices") => devices(),
-        Some("run" | "setup" | "doctor" | "insert-test" | "stop" | "autostart") => {
+        Some("run" | "setup" | "doctor" | "insert-test" | "stop" | "start" | "autostart") => {
             daemon_command(args)
         }
         Some("record") => record(rest()),
@@ -518,6 +519,7 @@ fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
         "run" if words.is_empty() => app::run(language)?,
         "setup" if words.is_empty() => app::setup(yes, autostart)?,
         "doctor" if words.is_empty() => app::doctor()?,
+        "start" if words.is_empty() => app::start()?,
         "stop" if words.is_empty() => app::stop()?,
         "autostart" if words == ["on"] => app::autostart(true)?,
         "autostart" if words == ["off"] => app::autostart(false)?,

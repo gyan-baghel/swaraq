@@ -77,6 +77,48 @@ pub fn running_pid() -> Option<u32> {
     }
 }
 
+/// Start the daemon in the background and return at once, so the terminal is free again.
+///
+/// The daemon is this same program run as `run`, in its own process group and with no terminal
+/// attached, so Ctrl+C and closing the window do not reach it. Its log goes to the log file.
+pub fn start_detached() -> Result<u32> {
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    if let Some(pid) = running_pid() {
+        return Err(Error::Other(format!(
+            "Swaraq Lite is already running (process {pid})"
+        )));
+    }
+    let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
+    let mut child = std::process::Command::new(exe)
+        .arg("run")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map_err(|e| Error::io("starting the daemon", e))?;
+    // Wait until it holds the lock (it is up), or has already given up (it printed why to the log).
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if let Some(pid) = running_pid() {
+            return Ok(pid);
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(Error::Other(format!(
+                "the daemon stopped right away ({status}); see the log file shown by `swaraq-lite doctor`"
+            )));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(Error::Other(
+        "the daemon did not start within 5 s; see the log file shown by `swaraq-lite doctor`"
+            .into(),
+    ))
+}
+
 /// Ask the running daemon to end.
 pub fn stop() -> Result<u32> {
     let pid = running_pid().ok_or_else(|| Error::Other("Swaraq Lite is not running".into()))?;
