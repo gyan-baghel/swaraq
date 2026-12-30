@@ -22,7 +22,7 @@ path = "src/lib.rs"
 name = "swaraq-lite"
 path = "src/main.rs"
 
-# Features are reserved for the size options in Architecture.md and are deliberately not declared
+# Features are reserved for the size options in docs/Architecture.md and are deliberately not declared
 # here: `fetch-curl` and `embed-model` must not exist until the owner reopens that decision.
 [dependencies]
 tinyasr = { path = "vendor/tinyasr" }
@@ -52,7 +52,7 @@ strip = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
-# `panic = "abort"` is decided in M2, once the audio and hotkey threads exist (Architecture.md).
+# `panic = "abort"` is decided in M2, once the audio and hotkey threads exist (docs/Architecture.md).
 
 # Windows only: the keyboard hook, text insertion, tray icon and autostart are plain Win32 calls.
 [target.'cfg(windows)'.dependencies]

@@ -1,6 +1,6 @@
 //! The dictation loop, the same on every platform.
 //!
-//! One thread per concern, joined by channels (Architecture.md, "Threading model"):
+//! One thread per concern, joined by channels (docs/Architecture.md, "Threading model"):
 //!
 //! * the **main thread** (this function) reads [`Event`]s, turns shortcut presses into start and
 //!   stop, and owns the microphone (a cpal stream must stay on the thread that made it);

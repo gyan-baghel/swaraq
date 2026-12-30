@@ -1,6 +1,6 @@
 //! The dictation daemon and the commands around it: `run`, `setup`, `doctor`, `insert-test`.
 //!
-//! One thread per concern, joined by channels (Architecture.md, "Threading model"):
+//! One thread per concern, joined by channels (docs/Architecture.md, "Threading model"):
 //!
 //! * the **main thread** reads shortcut events, turns them into start and stop, and owns the
 //!   microphone (a cpal stream must stay on the thread that made it);

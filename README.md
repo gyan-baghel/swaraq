@@ -51,8 +51,8 @@ place. The full guide, including running without a terminal and sharing the app,
 | `npm install && npm run build`               | Build the website             |
 | `npm run dev`                                | Website dev server            |
 
-Design, decisions and measurements are in [apps/lite/Architecture.md](apps/lite/Architecture.md);
-ideas that are not adopted are in [apps/lite/Improvements.md](apps/lite/Improvements.md).
+Design, decisions and measurements are in [apps/lite/docs/Architecture.md](apps/lite/docs/Architecture.md);
+ideas that are not adopted are in [apps/lite/docs/Improvements.md](apps/lite/docs/Improvements.md).
 
 ## License
 

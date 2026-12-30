@@ -8,7 +8,7 @@ _A very small, native, private dictation tool. Hold a key, speak, release — th
 > shortcut, clipboard restore, the cancel key and the language key. The tray icon was tested only
 > against a stand-in tray host, because plain GNOME shows no tray. See [Try it](#try-it),
 > [Known limits](#known-limits) and [Windows](#windows-compiles-never-run).
-> [Architecture.md](Architecture.md) describes the whole design and the milestones. "Swaraq Lite"
+> [Architecture.md](docs/Architecture.md) describes the whole design and the milestones. "Swaraq Lite"
 > is a working name.
 
 ## What this is
@@ -25,7 +25,7 @@ of memory to run, and a language pack is 30 to 38 MiB instead of 132 MB to 2.6 G
 **It is a self-contained Cargo project.** It is its own Cargo workspace with its own `Cargo.lock` and
 its own vendored copy of TinyASR (`vendor/tinyasr`), and nothing outside `apps/lite` is a
 dependency (the website in `apps/web` is separate). It builds with `cargo build` from this folder alone. See
-[Architecture.md](Architecture.md#reuse-from-the-desktop-app).
+[Architecture.md](docs/Architecture.md#reuse-from-the-desktop-app).
 
 ## Why TinyASR
 
@@ -65,7 +65,7 @@ What the upstream project documents, and what we are relying on:
    pack.
 5. **Honest about hard problems.** Typing non-Latin text into other applications is the hardest part
    of this project, and so is global hold-to-talk on Wayland, Windows and macOS. Those are design
-   problems we name up front in [Architecture.md](Architecture.md), not details to discover late.
+   problems we name up front in [Architecture.md](docs/Architecture.md), not details to discover late.
 
 ### Non-goals
 
@@ -95,7 +95,7 @@ What the upstream project documents, and what we are relying on:
 Two decoding modes are planned. **On-release** decodes with TinyASR's more accurate full-context
 pass, working through finished sentences while you are still speaking, and inserts everything in one
 go when you let go. **Live** streams committed text into the window
-as you speak. Details and trade-offs are in [Architecture.md](Architecture.md#decoding-modes).
+as you speak. Details and trade-offs are in [Architecture.md](docs/Architecture.md#decoding-modes).
 
 ## Tech stack
 
@@ -116,7 +116,7 @@ as you speak. Details and trade-offs are in [Architecture.md](Architecture.md#de
 | Concurrency                       | Plain threads and channels                                                                              | No async runtime is needed                                                           |
 
 The reasoning behind each row, including the alternatives rejected, is in
-[Architecture.md](Architecture.md#technology-choices). Candidates are marked as candidates there;
+[Architecture.md](docs/Architecture.md#technology-choices). Candidates are marked as candidates there;
 only the crates the desktop app already uses are pinned to known-working versions.
 
 ## Languages
@@ -184,23 +184,25 @@ This is an engineering summary, not legal advice.
 | **M5 macOS**        | Event tap, Accessibility and Input Monitoring                                                                                                                                                |
 | **M6 Release**      | CI for three platforms, a binary-size gate, packages                                                                                                                                         |
 
-Acceptance criteria for each are in [Architecture.md](Architecture.md#milestones-and-acceptance).
+Acceptance criteria for each are in [Architecture.md](docs/Architecture.md#milestones-and-acceptance).
 
 Ideas beyond this roadmap, none of them approved, are collected in
-[Improvements.md](Improvements.md).
+[Improvements.md](docs/Improvements.md).
 
 ## Repository layout
 
 ```
 apps/lite/
 ├── README.md          this file
-├── Architecture.md    design, decisions, risks, milestones
-├── Improvements.md    backlog of ideas, none adopted
+├── AGENTS.md          guidance for people and tools working in this folder
+├── docs/
+│   ├── Architecture.md  design, decisions, risks, milestones
+│   └── Improvements.md  backlog of ideas, none adopted
 ├── Cargo.toml         its own workspace root; no dependency outside this folder
 ├── Cargo.lock
 ├── rust-toolchain.toml
 ├── vendor/tinyasr/    Telegram's TinyASR, unmodified, with VENDORED.md
-└── src/               what exists today is listed in Architecture.md
+└── src/               what exists today is listed in docs/Architecture.md
 ```
 
 ## Try it

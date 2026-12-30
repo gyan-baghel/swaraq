@@ -27,7 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       # Only the files that are kept formatted; the rest of the repository predates this check.
-      - run: npx prettier --check "apps/lite/*.md" README.md THIRD_PARTY.md CHANGELOG.md
+      - run: npx prettier --check "apps/lite/*.md" "apps/lite/docs/*.md" README.md THIRD_PARTY.md CHANGELOG.md
 
   lite:
     # Swaraq Lite lives in apps/lite and is its own Cargo workspace. macOS is not listed: there is no

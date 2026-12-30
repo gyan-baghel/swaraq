@@ -2,7 +2,7 @@
 //!
 //! The file is optional. Every key has a default, and an unknown key is an error rather than being
 //! ignored, so a typo cannot silently do nothing. The app never rewrites this file; choices it
-//! makes itself belong in a separate state file (Architecture.md).
+//! makes itself belong in a separate state file (docs/Architecture.md).
 
 use crate::asr::catalog;
 use crate::error::{Error, Result};

@@ -24,7 +24,7 @@ pub struct Piece {
     pub audio_pushed_s: f32,
 }
 
-/// The result of decoding while the audio is still arriving (risk 5 in Architecture.md).
+/// The result of decoding while the audio is still arriving (risk 5 in docs/Architecture.md).
 #[derive(Debug, Clone)]
 pub struct Incremental {
     pub text: String,

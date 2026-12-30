@@ -2,7 +2,7 @@
 
 > **Status: ideas only. Nothing in this document is planned, approved or implemented.**
 > It is a backlog of things that could make Swaraq Lite better, kept so they are not forgotten and not
-> re-invented. Read [README.md](README.md) for the goals and [Architecture.md](Architecture.md) for
+> re-invented. Read [README.md](../README.md) for the goals and [Architecture.md](Architecture.md) for
 > the design these ideas build on.
 
 ## How to read this document
@@ -290,7 +290,7 @@ practice is **not** verified.
 - **Update (2026-12-30):** a Flatpak is now a good fit, not a poor one. The earlier objection was
   `/dev/uinput` and raw key capture; Linux uses the desktop portals instead, which are what a Flatpak
   sandbox is designed to use. Whether the hotkey and input portals behave inside the sandbox is not
-  tested. See [Sharing options](README.md#sharing-swaraq-lite) in the README for the full comparison.
+  tested. See [Sharing options](../README.md#sharing-swaraq-lite) in the README for the full comparison.
 - **Effort:** M.
 
 ### I-41 — More CPU architectures

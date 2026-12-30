@@ -3,7 +3,7 @@
 //!
 //! Why portals and not `/dev/input` and `/dev/uinput`: they need no root grant, work on Wayland, and
 //! the permission is asked once and remembered. The reasoning and the measurements are in
-//! Architecture.md ("Spike results").
+//! docs/Architecture.md ("Spike results").
 
 pub mod desktop;
 pub mod notify;

@@ -1,7 +1,7 @@
 # Architecture — Swaraq Lite
 
 > **Status: M0, M1 and the Linux part of M2 are built; the rest is design.** Parts marked ✔ exist; the
-> rest is a plan, and where a claim is unverified it says so. Read [README.md](README.md) first for the goals.
+> rest is a plan, and where a claim is unverified it says so. Read [README.md](../README.md) first for the goals.
 
 This document records what we are building, how the pieces fit, which decisions are made, and which
 are still open. It is meant to be edited as spikes answer the open questions. Ideas that are not part of this
@@ -666,7 +666,8 @@ apps/lite/
 ├── Cargo.toml                  ✔ its own workspace root (`[workspace]`), so Cargo never looks upwards
 ├── Cargo.lock                  ✔
 ├── rust-toolchain.toml         ✔ stable
-├── README.md, Architecture.md, Improvements.md   ✔
+├── README.md, AGENTS.md                          ✔
+├── docs/                                         ✔ Architecture.md and Improvements.md (this file)
 ├── vendor/tinyasr/             ✔ unmodified upstream source + VENDORED.md (see "Reuse")
 └── src/
     ├── lib.rs                  ✔ the library; main.rs stays thin so everything is testable

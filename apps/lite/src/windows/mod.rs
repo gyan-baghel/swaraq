@@ -1,7 +1,7 @@
 //! Windows: a low-level keyboard hook for the hold-to-talk shortcuts, text typed with `SendInput`,
 //! and a tray icon. Everything is plain Win32 through `windows-sys`; no extra runtime.
 //!
-//! Why these choices (Architecture.md, "Windows"):
+//! Why these choices (docs/Architecture.md, "Windows"):
 //!
 //! * **Hook, not `RegisterHotKey`.** `RegisterHotKey` reports a press but never a release, and
 //!   hold-to-talk needs the release. A `WH_KEYBOARD_LL` hook sees both, and unlike on GNOME the
