@@ -225,7 +225,10 @@ to identify the app, and asks the desktop for two permissions (a global shortcut
 control). GNOME shows a dialog for each; approve both and the app remembers them. Add `--yes` to skip
 the questions, and `--autostart` to start at login.
 
-Then **hold Ctrl+Alt+Space, speak, and release.** The text is placed on the clipboard and pasted with
+Then **hold Ctrl+Alt+Space, speak, and release.** In a terminal hold **Ctrl+Alt+Shift+Space** instead; it
+pastes with Ctrl+Shift+V.
+
+The text is pasted, then your previous clipboard text is put back. The text is placed on the clipboard and pasted with
 Ctrl+V. `Ctrl+Alt+Space` is only a suggestion: GNOME keeps whichever trigger you approved, so change
 it in Settings, Keyboard, Shortcuts if you want another.
 
@@ -250,22 +253,25 @@ terminal; set `SWARAQ_LOG=debug` to see the recognised text (it is never logged 
 `~/.config/swaraq-lite/config.toml` (override with `SWARAQ_LITE_CONFIG`) is written by `setup` with
 every option commented:
 
-| Option           | Default          | Meaning                                                              |
-| ---------------- | ---------------- | -------------------------------------------------------------------- |
-| `pack`           | `hi-mr-ur`       | Which model pack to use                                              |
-| `language`       | `hi`             | `hi`, `mr` or `ur`                                                   |
-| `trigger`        | `CTRL+ALT+space` | Suggested shortcut; the desktop may keep another one you approved    |
-| `paste`          | `ctrl+v`         | Use `ctrl+shift+v` for terminals                                     |
-| `min_hold_ms`    | `300`            | Holds shorter than this are treated as accidental taps and discarded |
-| `max_seconds`    | `120`            | Longest single dictation                                             |
-| `paste_delay_ms` | `100`            | Wait between setting the clipboard and pressing Ctrl+V               |
-| `notifications`  | `true`           | Desktop notifications for errors and a missing model                 |
+| Option              | Default                | Meaning                                                                         |
+| ------------------- | ---------------------- | ------------------------------------------------------------------------------- |
+| `pack`              | `hi-mr-ur`             | Which model pack to use                                                         |
+| `language`          | `hi`                   | `hi`, `mr` or `ur`                                                              |
+| `trigger`           | `CTRL+ALT+space`       | Suggested shortcut; the desktop may keep another one you approved               |
+| `paste`             | `ctrl+v`               | Use `ctrl+shift+v` for terminals                                                |
+| `min_hold_ms`       | `300`                  | Holds shorter than this are treated as accidental taps and discarded            |
+| `max_seconds`       | `120`                  | Longest single dictation                                                        |
+| `terminal_trigger`  | `CTRL+ALT+SHIFT+space` | Second shortcut that pastes with Ctrl+Shift+V, for terminals; `""` turns it off |
+| `restore_clipboard` | `true`                 | Put the previous clipboard text back after pasting                              |
+| `paste_delay_ms`    | `100`                  | Wait between setting the clipboard and pressing Ctrl+V                          |
+| `notifications`     | `true`                 | Desktop notifications for errors and a missing model                            |
 
 ### Known limits
 
-- **Your clipboard is overwritten** by every dictation; it is not restored.
-- **Terminals** need `paste = "ctrl+shift+v"`, and one setting cannot serve both a terminal and
-  other apps.
+- **Clipboard restore keeps text only.** An image or other non-text content on the clipboard is
+  replaced by the dictated text, and text a password manager marks as secret is never kept. The
+  daemon holds the last text you copied in memory so it can put it back; it is never written to disk.
+- **GNOME asks once more** for the terminal shortcut the first time it is bound.
 - **Only GNOME on Wayland has been tried.** KDE, X11, Qt, browsers and Electron are untested.
 - If you release the modifiers before the main key, GNOME never reports the release; the app
   notices by the missing key repeat (needs key repeat enabled, which is the default).

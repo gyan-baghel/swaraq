@@ -15,10 +15,10 @@ use crate::asr::source::{DiskSource, ModelSource};
 use crate::audio::capture::Capture;
 use crate::audio::resample;
 use crate::cli::{install_pack, mib};
-use crate::config::{self, Config};
+use crate::config::{self, Config, PasteKey};
 use crate::error::{Error, Result};
 use crate::hold::{Action, HoldTracker};
-use crate::linux::shortcuts::{self, KeyEvent};
+use crate::linux::shortcuts::{self, Binding, HOLD_TERMINAL, HOLD_TO_TALK, KeyEvent};
 use crate::linux::typist::{self, Typist};
 use crate::linux::{APP_ID, desktop, notify, portal, settings};
 use crate::paths;
@@ -30,6 +30,23 @@ use std::time::{Duration, Instant};
 const DIALOG_WAIT: Duration = Duration::from_secs(300);
 
 const SAMPLE_TEXT: &str = "नमस्ते, यह स्वरक लाइट का परीक्षण है।";
+
+/// The shortcuts to ask the desktop for.
+fn bindings(config: &Config) -> Vec<Binding<'_>> {
+    let mut list = vec![Binding {
+        id: HOLD_TO_TALK,
+        description: "Hold to dictate",
+        suggestion: &config.trigger,
+    }];
+    if !config.terminal_trigger.trim().is_empty() {
+        list.push(Binding {
+            id: HOLD_TERMINAL,
+            description: "Hold to dictate into a terminal",
+            suggestion: &config.terminal_trigger,
+        });
+    }
+    list
+}
 
 fn pack_of(config: &Config) -> Result<&'static Pack> {
     catalog::find(&config.pack).ok_or_else(|| Error::UnknownPack(config.pack.clone()))
@@ -71,12 +88,15 @@ pub fn run(config: Config) -> Result<()> {
     log::info!(
         "asking the desktop for the hotkey and keyboard access (a dialog appears the first time)"
     );
-    let shortcut = shortcuts::bind(&conn, &config.trigger, DIALOG_WAIT)?;
+    let shortcut = shortcuts::bind(&conn, &bindings(&config), DIALOG_WAIT)?;
     let typist = Typist::open(&conn, &typist::token_file()?, DIALOG_WAIT)?;
-    log::info!("hotkey: {}", shortcut.trigger);
+    log::info!("hotkey: {}", shortcut.trigger(HOLD_TO_TALK));
+    if shortcut.triggers.contains_key(HOLD_TERMINAL) {
+        log::info!("terminal hotkey: {}", shortcut.trigger(HOLD_TERMINAL));
+    }
 
     // The worker loads the model on its own thread and keeps it there.
-    let (job_tx, job_rx) = mpsc::channel::<Vec<f32>>();
+    let (job_tx, job_rx) = mpsc::channel::<(Vec<f32>, PasteKey)>();
     let (ready_tx, ready_rx) = mpsc::channel::<std::result::Result<f64, String>>();
     {
         let (conn, config) = (conn.clone(), config.clone());
@@ -91,8 +111,8 @@ pub fn run(config: Config) -> Result<()> {
                 }
             };
             let _ = ready_tx.send(Ok(started.elapsed().as_secs_f64()));
-            for samples in job_rx {
-                work(&engine, &typist, &conn, &config, &samples);
+            for (samples, key) in job_rx {
+                work(&engine, &typist, &conn, &config, &samples, key);
             }
         });
     }
@@ -118,7 +138,8 @@ pub fn run(config: Config) -> Result<()> {
         "Swaraq Lite is ready",
         &format!(
             "Hold the shortcut ({}) and speak, then let go. Language: {}.",
-            shortcut.trigger, config.language
+            shortcut.trigger(HOLD_TO_TALK),
+            config.language
         ),
     );
     log::info!(
@@ -129,13 +150,34 @@ pub fn run(config: Config) -> Result<()> {
     let min_hold = Duration::from_millis(config.min_hold_ms);
     let mut tracker = HoldTracker::new(silence);
     let mut recording: Option<Capture> = None;
+    // Which shortcut the current hold belongs to, and so how its text is pasted. A second shortcut
+    // pressed during a hold is ignored.
+    let mut holding: Option<(&'static str, PasteKey)> = None;
     loop {
         let wait = tracker.deadline().map_or(Duration::from_secs(3600), |d| {
             d.saturating_duration_since(Instant::now())
         });
         let action = match shortcut.events.recv_timeout(wait) {
-            Ok(KeyEvent::Activated(at)) => tracker.on_activated(at),
-            Ok(KeyEvent::Deactivated(at)) => tracker.on_deactivated(at),
+            Ok((id, event)) => {
+                let key = if id == HOLD_TERMINAL {
+                    PasteKey::CtrlShiftV
+                } else {
+                    config.paste
+                };
+                match (event, holding) {
+                    (KeyEvent::Activated(at), None) => {
+                        holding = Some((id, key));
+                        tracker.on_activated(at)
+                    }
+                    (KeyEvent::Activated(at), Some((owner, _))) if owner == id => {
+                        tracker.on_activated(at)
+                    }
+                    (KeyEvent::Deactivated(at), Some((owner, _))) if owner == id => {
+                        tracker.on_deactivated(at)
+                    }
+                    _ => Action::Nothing,
+                }
+            }
             Err(RecvTimeoutError::Timeout) => tracker.on_tick(Instant::now()),
             Err(RecvTimeoutError::Disconnected) => {
                 return Err(Error::Portal(
@@ -143,6 +185,11 @@ pub fn run(config: Config) -> Result<()> {
                 ));
             }
         };
+        // A press the tracker declined (for instance a bounce right after a release) starts no hold.
+        let hold_key = holding;
+        if !tracker.is_held() {
+            holding = None;
+        }
         match action {
             Action::Nothing => {}
             Action::Start => match Capture::start(None, config.max_seconds) {
@@ -161,6 +208,7 @@ pub fn run(config: Config) -> Result<()> {
                 }
             },
             Action::Stop { held } => {
+                let paste_key = hold_key.map_or(config.paste, |(_, key)| key);
                 let Some(capture) = recording.take() else {
                     continue;
                 };
@@ -183,7 +231,7 @@ pub fn run(config: Config) -> Result<()> {
                 match resample::to_16k(recorded.samples, rate) {
                     Ok(samples) => {
                         log::info!("heard {:.1} s", samples.len() as f32 / 16_000.0);
-                        if job_tx.send(samples).is_err() {
+                        if job_tx.send((samples, paste_key)).is_err() {
                             return Err(Error::Other(
                                 "the speech thread stopped unexpectedly".into(),
                             ));
@@ -211,6 +259,7 @@ fn work(
     conn: &zbus::blocking::Connection,
     config: &Config,
     samples: &[f32],
+    key: PasteKey,
 ) {
     let started = Instant::now();
     let text = match engine.transcribe(samples) {
@@ -240,7 +289,8 @@ fn work(
     match typist.paste(
         &text,
         Duration::from_millis(config.paste_delay_ms),
-        config.paste,
+        key,
+        config.restore_clipboard,
     ) {
         Ok(()) => log::info!("inserted"),
         Err(e) => {
@@ -338,17 +388,24 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>) -> Result<()> {
     );
 
     eprintln!(
-        "5/5 permissions: your desktop will ask twice, once to allow the shortcut ({}) and once to allow \
-         pasting text. Approve both; it asks only once.",
-        config.trigger
+        "5/5 permissions: your desktop will ask to allow the shortcut{} and to allow pasting text. \
+         Approve them; it asks only once.",
+        if config.terminal_trigger.trim().is_empty() {
+            ""
+        } else {
+            "s"
+        }
     );
     let conn = portal::connect(APP_ID)?;
-    let shortcut = shortcuts::bind(&conn, &config.trigger, DIALOG_WAIT)?;
+    let shortcut = shortcuts::bind(&conn, &bindings(&config), DIALOG_WAIT)?;
     Typist::open(&conn, &typist::token_file()?, DIALOG_WAIT)?;
-    eprintln!("\nAll set. Hotkey: {}", shortcut.trigger);
+    eprintln!("\nAll set. Hotkey: {}", shortcut.trigger(HOLD_TO_TALK));
+    if shortcut.triggers.contains_key(HOLD_TERMINAL) {
+        eprintln!("In a terminal hold: {}", shortcut.trigger(HOLD_TERMINAL));
+    }
     eprintln!("Start it with `swaraq-lite run` (it starts by itself at login if you said yes).");
     eprintln!(
-        "Hold the shortcut, speak, let go. In a terminal, set paste = \"ctrl+shift+v\" in {}.",
+        "Hold the shortcut, speak, let go. Settings: {}",
         config_file.display()
     );
     Ok(())
@@ -370,6 +427,7 @@ pub fn insert_test(config: &Config, text: Option<&str>, seconds: u64) -> Result<
         text.unwrap_or(SAMPLE_TEXT),
         Duration::from_millis(config.paste_delay_ms),
         config.paste,
+        config.restore_clipboard,
     )?;
     eprintln!(
         "Pasted. If nothing appeared, try paste = \"ctrl+shift+v\" (terminals) in your settings."

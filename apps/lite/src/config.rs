@@ -28,8 +28,13 @@ pub struct Config {
     /// The shortcut to suggest to the desktop, in XDG syntax. The desktop asks the user and may
     /// keep a different one.
     pub trigger: String,
-    /// The paste key combination.
+    /// The paste key combination used by `trigger`.
     pub paste: PasteKey,
+    /// A second shortcut that dictates the same way but pastes with Ctrl+Shift+V, for terminals.
+    /// Empty turns it off.
+    pub terminal_trigger: String,
+    /// Put the previous clipboard text back after pasting.
+    pub restore_clipboard: bool,
     /// Presses shorter than this are treated as accidents and discarded.
     pub min_hold_ms: u64,
     /// Longest recording, in seconds.
@@ -47,6 +52,8 @@ impl Default for Config {
             language: "hi".into(),
             trigger: "CTRL+ALT+space".into(),
             paste: PasteKey::CtrlV,
+            terminal_trigger: "CTRL+ALT+SHIFT+space".into(),
+            restore_clipboard: true,
             min_hold_ms: 300,
             max_seconds: 120,
             paste_delay_ms: 100,
@@ -67,8 +74,16 @@ language = "hi"
 # you can change it later in its own settings. Hold it to speak; release it to insert the text.
 trigger = "CTRL+ALT+space"
 
-# What to press to paste the text: "ctrl+v", or "ctrl+shift+v" for terminals.
+# What to press to paste the text after `trigger`: "ctrl+v", or "ctrl+shift+v".
 paste = "ctrl+v"
+
+# A second shortcut that always pastes with Ctrl+Shift+V, for terminals. Hold it instead of
+# `trigger` when the cursor is in a terminal. Leave it empty ("") to turn it off.
+terminal_trigger = "CTRL+ALT+SHIFT+space"
+
+# After pasting, put back whatever text was on the clipboard before. Images and other non-text
+# clipboard contents cannot be restored; the dictated text stays there in that case.
+restore_clipboard = true
 
 # Presses shorter than this many milliseconds are ignored.
 min_hold_ms = 300
@@ -128,6 +143,14 @@ impl Config {
         if self.trigger.trim().is_empty() {
             return Err("`trigger` must not be empty".into());
         }
+        if !self.terminal_trigger.trim().is_empty()
+            && self
+                .terminal_trigger
+                .trim()
+                .eq_ignore_ascii_case(self.trigger.trim())
+        {
+            return Err("`terminal_trigger` must differ from `trigger`".into());
+        }
         if self.min_hold_ms > 5_000 {
             return Err("`min_hold_ms` must be at most 5000".into());
         }
@@ -176,9 +199,18 @@ mod tests {
             "max_seconds = 9999",
             "min_hold_ms = 60000",
             "trigger = \"\"",
+            "terminal_trigger = \"ctrl+alt+SPACE\"\ntrigger = \"CTRL+ALT+space\"",
         ] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_terminal_shortcut_and_clipboard_restore_can_be_changed() {
+        let c = Config::parse("terminal_trigger = \"\"\nrestore_clipboard = false").unwrap();
+        assert!(c.terminal_trigger.is_empty() && !c.restore_clipboard);
+        let d = Config::default();
+        assert!(!d.terminal_trigger.is_empty() && d.restore_clipboard);
     }
 
     #[test]

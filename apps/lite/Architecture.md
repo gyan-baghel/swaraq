@@ -1082,8 +1082,18 @@ RemoteDesktop and Clipboard portals (Ctrl+V, or Ctrl+Shift+V for terminals), a r
 short-tap discard, TOML config, `setup`, `doctor`, `insert-test`, notifications, an optional
 autostart entry. Audio is captured from key down while the model loads in a worker thread.
 
+Added after the first live test, and **tried by the owner on GNOME Wayland:** a second shortcut
+(`terminal_trigger`, Ctrl+Alt+Shift+Space) that pastes with Ctrl+Shift+V, and clipboard restore.
+
+Clipboard restore needed a design change found only by testing. Reading the clipboard when a
+dictation starts (`SelectionRead`) returned stale or empty data on GNOME 51. What works: listen for
+`SelectionOwnerChanged`, and when someone else copies text, read it **immediately** and keep it in
+memory; after a dictation, put that text back (or, if our own text is still on the clipboard, the
+text we set). Non-text content and anything marked as a password-manager secret is not kept. Reads
+from `wl-copy` returned nothing, which is a quirk of that tool; real application copies work.
+
 Not built: tray icon (GNOME has none by default), first-run download from a tray (`setup` does it from
-the terminal), the optional cancel key, "Copy last dictation", clipboard restore, the `evdev` and
+the terminal), the optional cancel key, "Copy last dictation", the `evdev` and
 `uinput` fallbacks, language switching while running, `state.toml`.
 
 What was shown live, on one machine (GNOME Shell 51.2, Wayland): `doctor` all green; three

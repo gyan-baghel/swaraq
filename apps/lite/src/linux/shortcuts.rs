@@ -14,7 +14,18 @@ use zbus::message::Type;
 use zbus::zvariant::{ObjectPath, Value};
 
 const IFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
-const SHORTCUT_ID: &str = "hold-to-talk";
+/// The main hold-to-talk shortcut.
+pub const HOLD_TO_TALK: &str = "hold-to-talk";
+/// The same, but the text is pasted with Ctrl+Shift+V for terminals.
+pub const HOLD_TERMINAL: &str = "hold-to-talk-terminal";
+
+/// One shortcut to ask the desktop for.
+#[derive(Debug, Clone, Copy)]
+pub struct Binding<'a> {
+    pub id: &'static str,
+    pub description: &'static str,
+    pub suggestion: &'a str,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyEvent {
@@ -22,17 +33,24 @@ pub enum KeyEvent {
     Deactivated(Instant),
 }
 
-pub struct Shortcut {
-    /// What the desktop says the shortcut is now, e.g. `Press <Control><Alt>space`.
-    pub trigger: String,
-    pub events: Receiver<KeyEvent>,
+pub struct Shortcuts {
+    /// What the desktop says each shortcut is now, by id, e.g. `Press <Control><Alt>space`.
+    pub triggers: HashMap<String, String>,
+    /// Press and release events, tagged with the shortcut's id.
+    pub events: Receiver<(&'static str, KeyEvent)>,
 }
 
-/// Bind the hold-to-talk shortcut and start delivering its events.
+impl Shortcuts {
+    pub fn trigger(&self, id: &str) -> &str {
+        self.triggers.get(id).map_or("", String::as_str)
+    }
+}
+
+/// Bind the shortcuts and start delivering their events.
 ///
 /// The first time, the desktop shows an approval dialog, so this can take as long as the user does;
 /// after that it answers at once.
-pub fn bind(conn: &Connection, suggestion: &str, wait: Duration) -> Result<Shortcut> {
+pub fn bind(conn: &Connection, bindings: &[Binding<'_>], wait: Duration) -> Result<Shortcuts> {
     let (code, results) = request(conn, Duration::from_secs(20), |token| {
         let opts = options(
             token,
@@ -67,10 +85,15 @@ pub fn bind(conn: &Connection, suggestion: &str, wait: Duration) -> Result<Short
         .map_err(|e| portal_error("listening for shortcut signals", e))?;
 
     let (code, results) = request(conn, wait, |token| {
-        let mut details: HashMap<&str, Value<'_>> = HashMap::new();
-        details.insert("description", Value::from("Hold to dictate"));
-        details.insert("preferred_trigger", Value::from(suggestion));
-        let shortcuts = vec![(SHORTCUT_ID, details)];
+        let shortcuts: Vec<(&str, HashMap<&str, Value<'_>>)> = bindings
+            .iter()
+            .map(|b| {
+                let mut details: HashMap<&str, Value<'_>> = HashMap::new();
+                details.insert("description", Value::from(b.description));
+                details.insert("preferred_trigger", Value::from(b.suggestion));
+                (b.id, details)
+            })
+            .collect();
         conn.call_method(
             Some(DEST),
             PATH,
@@ -88,8 +111,11 @@ pub fn bind(conn: &Connection, suggestion: &str, wait: Duration) -> Result<Short
             )));
         }
     }
-    let trigger = granted_trigger(results.get("shortcuts"))
-        .ok_or_else(|| Error::Portal("the desktop bound no shortcut".into()))?;
+    let triggers = granted_triggers(results.get("shortcuts"));
+    if !triggers.contains_key(HOLD_TO_TALK) {
+        return Err(Error::Portal("the desktop bound no shortcut".into()));
+    }
+    let ids: Vec<&'static str> = bindings.iter().map(|b| b.id).collect();
 
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -107,49 +133,45 @@ pub fn bind(conn: &Connection, suggestion: &str, wait: Duration) -> Result<Short
             )>() else {
                 continue;
             };
-            if id != SHORTCUT_ID {
+            let Some(id) = ids.iter().copied().find(|known| *known == id) else {
                 continue;
-            }
+            };
             let event = match member.as_str() {
                 "Activated" => KeyEvent::Activated(Instant::now()),
                 "Deactivated" => KeyEvent::Deactivated(Instant::now()),
                 _ => continue,
             };
-            if tx.send(event).is_err() {
+            if tx.send((id, event)).is_err() {
                 break;
             }
         }
     });
-    Ok(Shortcut {
-        trigger,
+    Ok(Shortcuts {
+        triggers,
         events: rx,
     })
 }
 
-/// The `trigger_description` of the first bound shortcut.
-fn granted_trigger(value: Option<&zbus::zvariant::OwnedValue>) -> Option<String> {
-    let Value::Array(shortcuts) = &**value? else {
-        return None;
+/// The `trigger_description` of every bound shortcut, by id.
+fn granted_triggers(value: Option<&zbus::zvariant::OwnedValue>) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    let Some(Value::Array(shortcuts)) = value.map(|v| &**v) else {
+        return found;
     };
     for shortcut in shortcuts.iter() {
         let Value::Structure(structure) = shortcut else {
             continue;
         };
-        let [id, details] = structure.fields() else {
-            continue;
-        };
-        if !matches!(id, Value::Str(s) if s.as_str() == SHORTCUT_ID) {
-            continue;
-        }
-        let Value::Dict(details) = details else {
+        let [Value::Str(id), Value::Dict(details)] = structure.fields() else {
             continue;
         };
         let key = Value::from("trigger_description");
-        let found: Option<Value<'_>> = details.get(&key).ok().flatten();
-        return Some(match found {
+        let description: Option<Value<'_>> = details.get(&key).ok().flatten();
+        let description = match description {
             Some(Value::Str(description)) => description.to_string(),
             _ => String::new(),
-        });
+        };
+        found.insert(id.to_string(), description);
     }
-    None
+    found
 }
