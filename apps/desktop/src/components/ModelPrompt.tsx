@@ -1,7 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Download } from "lucide-react";
 import { useState } from "react";
-import { MODEL_LICENSE } from "../lib/licenses";
 import { downloadModel, formatBytes } from "../services/transcription";
 import type { ModelInfo } from "../types";
 import { SettingsButton } from "./SettingsControls";
@@ -73,15 +72,16 @@ export default function ModelPrompt({
         )}
       </div>
       {/* The weights are not covered by this app's licence, and downloading
-          them is the moment the user accepts NVIDIA's. Say so beforehand. */}
+          them is the moment the user accepts their provider's. Say so
+          beforehand. */}
       <p className="mt-2 max-w-prose text-xs leading-5 text-subtle">
-        Model weights are provided by NVIDIA under the{" "}
+        Model weights are provided by {model.license.provider} under the{" "}
         <button
           type="button"
-          onClick={() => void openUrl(MODEL_LICENSE.url).catch(() => undefined)}
+          onClick={() => void openUrl(model.license.url).catch(() => undefined)}
           className="rounded-sm font-medium text-muted underline underline-offset-2 hover:text-ink"
         >
-          {MODEL_LICENSE.name}
+          {model.license.name}
         </button>
         , not Swaraq&rsquo;s own licence.
       </p>

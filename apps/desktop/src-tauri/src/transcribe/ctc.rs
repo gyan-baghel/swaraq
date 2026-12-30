@@ -3,7 +3,7 @@
 use ndarray::Array2;
 use ort::{session::Session, value::Tensor};
 use parakeet_rs::{FeatureCache, PreprocessorConfig};
-use std::{f32::consts::PI, fs, path::Path};
+use std::{f32::consts::PI, fs, ops::Range, path::Path};
 
 pub(crate) struct Ctc {
     session: Session,
@@ -39,7 +39,8 @@ impl Ctc {
         if samples.iter().any(|x| !x.is_finite()) {
             return Err("CTC audio contains non-finite samples".into());
         }
-        let features = features(samples, &self.features)?;
+        let mut features = log_mel(samples, 0, 0..samples.len() / 160 + 1, &self.features)?;
+        normalize(&mut features);
         let frames = features.ncols();
         let input = Tensor::from_array(([1, 80, frames], features.into_raw_vec_and_offset().0))
             .map_err(|e| e.to_string())?;
@@ -58,7 +59,7 @@ impl Ctc {
     }
 }
 
-fn vocabulary(text: &str) -> Result<(Vec<String>, usize), String> {
+pub(super) fn vocabulary(text: &str) -> Result<(Vec<String>, usize), String> {
     let mut entries = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let (token, id) = line.rsplit_once(' ').ok_or("Malformed CTC token entry")?;
@@ -106,37 +107,64 @@ fn decode(logits: &[f32], vocabulary: &[String], blank: usize) -> Result<String,
 }
 
 // NeMo log-mel frontend: 16 kHz, preemphasis .97, centered 512-point FFT,
-// symmetric 400-sample Hann window, 160-sample hop, Slaney mel bank,
-// additive log guard 2^-24 and per-bin sample-variance normalization.
-// Reuse parakeet-rs's filterbank/FFT plan; its extraction function is private.
-fn features(samples: &[f32], cache: &FeatureCache) -> Result<Array2<f32>, String> {
-    let frames = samples.len() / 160 + 1;
-    let mut emphasized = vec![0.; samples.len() + 512];
-    for (i, &sample) in samples.iter().enumerate() {
-        emphasized[i + 256] = sample - if i > 0 { 0.97 * samples[i - 1] } else { 0. };
-    }
-    let mut spectrum = Array2::<f32>::zeros((257, frames));
+// symmetric 400-sample Hann window, 160-sample hop, Slaney mel bank and
+// additive log guard 2^-24. Reuse parakeet-rs's filterbank/FFT plan; its
+// extraction function is private.
+//
+// `samples[0]` is absolute sample `base`, and `frames` are absolute frame
+// numbers, so a streaming caller can compute new frames as audio arrives and
+// discard samples it no longer needs. Frame `f` reads absolute samples
+// `160 f - 257 .. 160 f + 144`; anything outside the buffer is silence, which
+// is only correct once the buffer ends where the audio really ends.
+pub(super) fn log_mel(
+    samples: &[f32],
+    base: usize,
+    frames: Range<usize>,
+    cache: &FeatureCache,
+) -> Result<Array2<f32>, String> {
+    let end = (base + samples.len()) as isize;
+    let at = |a: isize| {
+        if a < base as isize || a >= end {
+            0.
+        } else {
+            samples[a as usize - base]
+        }
+    };
+    let window: Vec<f32> = (0..400)
+        .map(|i| 0.5 - 0.5 * (2. * PI * i as f32 / 399.).cos())
+        .collect();
+    let mut spectrum = Array2::<f32>::zeros((257, frames.len()));
     let mut input = vec![0.; 512];
     let mut output = cache.fft_plan.make_output_vec();
     let mut scratch = cache.fft_plan.make_scratch_vec();
-    for frame in 0..frames {
+    for (column, frame) in frames.enumerate() {
         input.fill(0.);
-        for i in 0..400 {
-            input[i] =
-                emphasized[frame * 160 + i] * (0.5 - 0.5 * (2. * PI * i as f32 / 399.).cos());
+        for (i, slot) in input.iter_mut().take(400).enumerate() {
+            let a = (frame * 160 + i) as isize - 256;
+            let emphasized = if a < 0 || a >= end {
+                0.
+            } else {
+                at(a) - if a > 0 { 0.97 * at(a - 1) } else { 0. }
+            };
+            *slot = emphasized * window[i];
         }
         cache
             .fft_plan
             .process_with_scratch(&mut input, &mut output, &mut scratch)
             .map_err(|e| e.to_string())?;
         for (bin, value) in output.iter().enumerate() {
-            spectrum[[bin, frame]] = value.norm_sqr();
+            spectrum[[bin, column]] = value.norm_sqr();
         }
     }
-    let mut mel = cache
+    Ok(cache
         .mel_basis
         .dot(&spectrum)
-        .mapv(|x| (x + 2.0f32.powi(-24)).ln());
+        .mapv(|x| (x + 2.0f32.powi(-24)).ln()))
+}
+
+/// Per-bin sample-variance normalization over the whole utterance.
+fn normalize(mel: &mut Array2<f32>) {
+    let frames = mel.ncols();
     if frames > 1 {
         for mut bin in mel.rows_mut() {
             let mean = bin.iter().sum::<f32>() / frames as f32;
@@ -148,5 +176,4 @@ fn features(samples: &[f32], cache: &FeatureCache) -> Result<Array2<f32>, String
             }
         }
     }
-    Ok(mel)
 }

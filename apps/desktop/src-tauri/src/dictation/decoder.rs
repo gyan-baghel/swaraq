@@ -1,8 +1,8 @@
 use super::*;
-use crate::transcribe::{is_installed, load_engine, model_dir, spec, Arch, Engine};
+use crate::transcribe::{is_installed, load_engine, model_dir, spec, Arch, Engine, Preview};
 use parakeet_rs::{Nemotron, NemotronMode};
 pub trait Decode {
-    fn preview(&mut self, samples: &[f32]) -> Result<Option<String>, String>;
+    fn preview(&mut self, samples: &[f32]) -> Result<Option<Preview>, String>;
     fn finalize(&mut self, samples: &[f32]) -> Result<String, String>;
 }
 pub enum Decoder {
@@ -25,20 +25,20 @@ impl Decoder {
             Ok(Self::Streaming(Box::new(model)))
         } else {
             Ok(Self::Buffered(
-                Box::new(load_engine(&dir, m.arch)?),
+                Box::new(load_engine(&dir, m.arch, language)?),
                 language.into(),
             ))
         }
     }
 }
 impl Decode for Decoder {
-    fn preview(&mut self, samples: &[f32]) -> Result<Option<String>, String> {
+    fn preview(&mut self, samples: &[f32]) -> Result<Option<Preview>, String> {
         match self {
             Self::Streaming(model) => model
                 .transcribe_chunk(samples)
-                .map(Some)
+                .map(|t| Some(Preview::Append(t)))
                 .map_err(|e| e.to_string()),
-            Self::Buffered(_, _) => Ok(None),
+            Self::Buffered(engine, _) => engine.preview(samples),
         }
     }
     fn finalize(&mut self, samples: &[f32]) -> Result<String, String> {

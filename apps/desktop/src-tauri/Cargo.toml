@@ -33,9 +33,18 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 parakeet-rs = "0.3"
 ndarray = "0.17"
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "ndarray"] }
+# Telegram's TinyASR, vendored (see vendor/tinyasr/VENDORED.md). Not the
+# crates.io release, which is GPL-3.0-or-later, and not a git dependency,
+# because upstream's repository is 2 GB of model files that cargo would clone.
+tinyasr = { path = "vendor/tinyasr" }
+# Its Session borrows the loaded Models; this keeps both in one struct.
+self_cell = "1"
+# Model packs are published gzipped and unpacked once, at download time.
+flate2 = "1"
 reqwest = { version = "0.12", default-features = false, features = ["stream", "rustls-tls"] }
 tokio = { version = "1", features = ["fs", "io-util", "rt", "macros", "time", "sync"] }
 futures-util = "0.3"
+sha2 = "0.10"
 thiserror = "2"
 async-trait = "0.1"
 arboard = "3"
@@ -71,3 +80,7 @@ enigo = "0.6"
 accessibility-ng = "0.1"
 core-foundation = "0.10"
 
+# TinyASR's kernels are written for the optimizer; unoptimized they are too
+# slow to dictate with, which would make `tauri dev` unusable for this model.
+[profile.dev.package.tinyasr]
+opt-level = 3

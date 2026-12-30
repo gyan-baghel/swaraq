@@ -131,11 +131,21 @@ export default function TranscriptionPage() {
           <Control
             icon={Languages}
             label="Language"
-            description="Auto-detect works well for one language at a time. Pick a locale if you switch mid-sentence."
+            description={
+              languages.includes("auto")
+                ? "Auto-detect works well for one language at a time. Pick a locale if you switch mid-sentence."
+                : "This model recognizes one language at a time. Change it here before you dictate in another."
+            }
           >
             <Select
               label="Language"
-              value={settings.language}
+              // The setting is shared by every model, so it can name a
+              // language this one lacks; the backend then uses the first.
+              value={
+                languages.includes(settings.language)
+                  ? settings.language
+                  : languages[0]
+              }
               onValueChange={(language) => update({ language })}
             >
               {languages.map((code) => (

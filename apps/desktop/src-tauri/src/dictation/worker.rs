@@ -1,4 +1,5 @@
 use super::*;
+use crate::transcribe::Preview;
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_session(
     app: &AppHandle,
@@ -179,11 +180,16 @@ fn drive_audio(
                     last_audio = Some(now);
                     runtime.audio(sequence, block.rms.clamp(0., 1.));
                 }
-                if let Some(text) = decoder.preview(&block.samples)? {
-                    if !text.is_empty() {
+                match decoder.preview(&block.samples)? {
+                    Some(Preview::Append(text)) if !text.is_empty() => {
                         preview.push_str(&text);
                         runtime.preview(&preview);
                     }
+                    Some(Preview::Replace(text)) => {
+                        preview = text;
+                        runtime.preview(&preview);
+                    }
+                    _ => (),
                 }
                 let segments = endpoint.push(&block.samples, live);
                 if endpoint.full() {

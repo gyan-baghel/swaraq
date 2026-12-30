@@ -49,11 +49,29 @@ selected into your platform's app-data directory
 | Parakeet Unified EN (int8) | 663 MB   | offline + streaming English                      |
 | Parakeet TDT v3            | 2.5 GB   | 25 languages, auto-detect                        |
 | Parakeet 110M CTC (int8) | 132 MB | English, final-on-stop; reuses existing downloads |
+| SraVaani 0.5 Live (int8) | 659 MB | Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil, Telugu; live partials |
+| TinyASR Hindi, Marathi, Urdu (int4) | 34 MB | one of Hindi, Marathi or Urdu per dictation (pick it in Transcription settings); live partials |
 
 Nemotron and Parakeet weights are covered by the
 [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/),
 not the MIT terms of this repository. They are fetched at runtime rather than
 redistributed here.
+
+SraVaani 0.5 Live is ARTPARK-IISc's model, released under MIT. Its own repository
+is gated and ships TorchScript, so Swaraq downloads a community ONNX conversion
+([mobilebytesensei](https://huggingface.co/mobilebytesensei/betterflow-sravaani-streaming-onnx))
+pinned to a specific commit and verified by SHA-256 before use. It transcribes
+code-switched speech as spoken and can occasionally write a language in a
+neighbouring script. It needs about 1.5 GB of memory while loaded.
+
+TinyASR is Telegram's on-device speech model, released under Apache-2.0 (code and
+weights). Swaraq downloads the `hi-mr-ur` pack and a Silero VAD (MIT) from
+[TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR),
+pinned to a commit and verified by SHA-256, and runs it with the `tinyasr` crate,
+vendored under `apps/desktop/src-tauri/vendor/tinyasr` (the crates.io 0.1.0 release
+predates the move from GPL-3.0 to Apache-2.0 and must not be used). It recognizes one language per dictation; set
+it under Settings → Transcription. Auto-detect is not offered because a live session
+needs its language before the first word.
 
 The compact CTC export is provided by [Entropora](https://huggingface.co/entropora/parakeet-ctc-110m-int8) under CC-BY-4.0, with attribution to NVIDIA and the sherpa-onnx export.
 

@@ -14,23 +14,24 @@ export interface Notice {
   role: string;
 }
 
-/**
- * Model weights are NOT covered by this repository's licence.
- *
- * Downloading a model is the one moment a user accepts someone else's terms,
- * so the prompt has to say so before the download starts rather than after.
- */
-export const MODEL_LICENSE = {
-  name: "NVIDIA Open Model License",
-  url: "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
-} as const;
-
 export const NOTICES: Notice[] = [
   {
     name: "NVIDIA Nemotron & Parakeet",
     license: "NVIDIA Open Model License",
-    url: MODEL_LICENSE.url,
+    url: "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
     role: "Speech recognition model weights, downloaded on request",
+  },
+  {
+    name: "ARTPARK-IISc SraVaani",
+    license: "MIT",
+    url: "https://huggingface.co/ARTPARK-IISc/SraVaani-0.5-live",
+    role: "Indian-language speech model weights, downloaded on request",
+  },
+  {
+    name: "Telegram TinyASR",
+    license: "Apache-2.0",
+    url: "https://github.com/dkaraush/tinyasr",
+    role: "Hindi, Marathi and Urdu speech model and the library that runs it",
   },
   {
     name: "parakeet-rs",

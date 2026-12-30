@@ -100,9 +100,9 @@ export default function AboutPage() {
       </SettingsGroup>
 
       <SettingsNote>
-        Speech model weights are licensed separately by NVIDIA, not under
-        Swaraq&rsquo;s own terms. Update checking will be enabled once a signed
-        release endpoint is configured.
+        Speech model weights are licensed separately by their providers, not
+        under Swaraq&rsquo;s own terms. Update checking will be enabled once a
+        signed release endpoint is configured.
       </SettingsNote>
     </SettingsSection>
   );

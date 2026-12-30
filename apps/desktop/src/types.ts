@@ -56,12 +56,20 @@ export interface HistoryEntry {
 }
 
 /** One entry in the downloadable model catalog, as reported by Rust. */
+export interface ModelLicense {
+  provider: string;
+  name: string;
+  url: string;
+}
+
 export interface ModelInfo {
   id: string;
   label: string;
   detail: string;
   bytes: number;
   multilingual: boolean;
+  /** Who provides the weights and under what terms; shown before download. */
+  license: ModelLicense;
   installed: boolean;
   isDefault: boolean;
   /**

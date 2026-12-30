@@ -7,6 +7,10 @@ All notable changes to Swaraq are recorded here. This project adheres to
 
 ### Added
 
+- TinyASR (Telegram) for Hindi, Marathi and Urdu: a 34 MB int4 model with live
+  partial text that is revised as you speak. Downloads can now be gzipped.
+- SraVaani 0.5 Live, an Indian-language streaming model with live partials.
+  Downloads are now pinned to a revision and can be verified by SHA-256.
 - Transcript history now has its own page, reachable from the title bar, with
   search, day grouping, per-entry copy and delete.
 - Appearance settings preview each theme instead of naming it, with a split
