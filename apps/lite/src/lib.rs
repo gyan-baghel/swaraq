@@ -4,10 +4,17 @@
 //! This crate is independent of the other apps in the repository: it depends on nothing outside
 //! `apps/lite`.
 
+#[cfg(target_os = "linux")]
+pub mod app;
 pub mod asr;
 pub mod audio;
 pub mod cli;
+pub mod config;
 pub mod error;
+pub mod hold;
+#[cfg(target_os = "linux")]
+pub mod linux;
+pub mod logging;
 pub mod paths;
 
 pub use error::{Error, Result};

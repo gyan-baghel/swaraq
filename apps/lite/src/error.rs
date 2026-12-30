@@ -50,6 +50,15 @@ pub enum Error {
     #[error("cannot read audio {path}: {reason}")]
     Audio { path: PathBuf, reason: String },
 
+    #[error("settings: {0}")]
+    Config(String),
+
+    #[error("desktop portal: {0}")]
+    Portal(String),
+
+    #[error("{0}")]
+    Other(String),
+
     #[error("microphone: {0}")]
     Capture(String),
 

@@ -2,10 +2,11 @@
 
 _A very small, native, private dictation tool. Hold a key, speak, release — the words appear where your cursor is._
 
-> **Status: M0 and M1 are built; the dictation app itself is not.** What runs today is the command
-> line: install a language pack, transcribe a recording, record from the microphone and transcribe
-> it, benchmark. There is no hotkey, tray or text insertion in the app yet (that is M2); how it will
-> insert text on GNOME has been tested separately (see `spikes/` and Architecture.md).
+> **Status: usable on Linux (GNOME on Wayland); everything else is still planned.** Hold a key,
+> speak Hindi, release, and the text is pasted where your cursor is. This was tested by the project
+> owner on one machine, in one app, three times in a row (5.5–6.8 s of speech recognised in
+> 0.29–0.42 s). There is no tray icon yet, only GNOME Wayland has been tried, and Windows and macOS
+> are not built. See [Try it](#try-it) and [Known limits](#known-limits).
 > [Architecture.md](Architecture.md) describes the whole design and the milestones. "Swaraq Lite"
 > is a working name.
 
@@ -178,15 +179,15 @@ This is an engineering summary, not legal advice.
 
 ## Roadmap
 
-| Milestone           | Outcome                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **M0 Foundations**  | Cargo project, model download with checksum, `transcribe file.wav` prints text, `bench` reports speed and memory |
-| **M1 Microphone**   | Record from the mic and transcribe on release, from the command line                                             |
-| **M2 Linux daemon** | Hold-to-talk, text insertion, tray icon, config file, first-run model download from the tray                     |
-| **M3 Live mode**    | Streaming commits and an optional partial-text overlay                                                           |
-| **M4 Windows**      | Keyboard hook, Unicode typing                                                                                    |
-| **M5 macOS**        | Event tap, Accessibility and Input Monitoring                                                                    |
-| **M6 Release**      | CI for three platforms, a binary-size gate, packages                                                             |
+| Milestone           | Outcome                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **M0 Foundations**  | Cargo project, model download with checksum, `transcribe file.wav` prints text, `bench` reports speed and memory     |
+| **M1 Microphone**   | Record from the mic and transcribe on release, from the command line                                                 |
+| **M2 Linux daemon** | **Built for GNOME Wayland:** hold-to-talk, paste, config, `setup`, `doctor`. Not yet: tray icon, KDE and X11 testing |
+| **M3 Live mode**    | Streaming commits and an optional partial-text overlay                                                               |
+| **M4 Windows**      | Keyboard hook, Unicode typing                                                                                        |
+| **M5 macOS**        | Event tap, Accessibility and Input Monitoring                                                                        |
+| **M6 Release**      | CI for three platforms, a binary-size gate, packages                                                                 |
 
 Acceptance criteria for each are in [Architecture.md](Architecture.md#milestones-and-acceptance).
 
@@ -207,27 +208,72 @@ apps/lite/
 └── src/               what exists today is listed in Architecture.md
 ```
 
-## Try it (M0, M1)
+## Try it
 
-Needs Rust 1.85 or newer. From this folder:
+Needs Rust 1.85 or newer, plus the ALSA development files (`alsa-lib-devel` on Fedora,
+`libasound2-dev` on Debian and Ubuntu). From this folder:
 
 ```sh
 cargo build --release
-./target/release/swaraq-lite models install          # about 32 MiB, checksum-verified
-./target/release/swaraq-lite transcribe clip.wav     # any WAV; Hindi by default
-./target/release/swaraq-lite transcribe clip.wav --language mr
-./target/release/swaraq-lite bench clip.wav          # load time, real-time factor, peak memory
-./target/release/swaraq-lite devices                 # list microphones
-./target/release/swaraq-lite record                  # speak, press Enter, read the text
-./target/release/swaraq-lite record --save last.wav --max-seconds 30
+./target/release/swaraq-lite setup      # one-time: model, desktop entry, permissions
+./target/release/swaraq-lite run        # start the dictation daemon
 ```
 
-On Linux the build needs the ALSA development files (`alsa-lib-devel` on Fedora, `libasound2-dev`
-on Debian and Ubuntu), and the binary links `libasound.so.2` at run time, which every desktop
-distribution ships. TinyASR itself has no runtime dependencies.
+`setup` asks before each step and shows what it does: it writes a config file, downloads the Hindi,
+Marathi and Urdu pack (about 32 MiB, checksum-verified), installs a `.desktop` entry that GNOME needs
+to identify the app, and asks the desktop for two permissions (a global shortcut and keyboard
+control). GNOME shows a dialog for each; approve both and the app remembers them. Add `--yes` to skip
+the questions, and `--autostart` to start at login.
+
+Then **hold Ctrl+Alt+Space, speak, and release.** The text is placed on the clipboard and pasted with
+Ctrl+V. `Ctrl+Alt+Space` is only a suggestion: GNOME keeps whichever trigger you approved, so change
+it in Settings, Keyboard, Shortcuts if you want another.
+
+Other commands:
+
+```sh
+swaraq-lite doctor                          # checks the session, permissions, microphone, key repeat
+swaraq-lite insert-test                     # pastes a sample Hindi sentence after a countdown
+swaraq-lite run --language mr               # Marathi for this run (hi, mr, ur)
+swaraq-lite models list | install | remove
+swaraq-lite transcribe clip.wav [--language mr]
+swaraq-lite bench clip.wav                  # load time, real-time factor, peak memory
+swaraq-lite devices                         # list microphones
+swaraq-lite record --save last.wav          # speak, press Enter, read the text
+```
+
+Stop the daemon with Ctrl+C, or `pkill swaraq-lite` if it runs in the background. Logs go to the
+terminal; set `SWARAQ_LOG=debug` to see the recognised text (it is never logged at the default level).
+
+### Settings
+
+`~/.config/swaraq-lite/config.toml` (override with `SWARAQ_LITE_CONFIG`) is written by `setup` with
+every option commented:
+
+| Option           | Default          | Meaning                                                              |
+| ---------------- | ---------------- | -------------------------------------------------------------------- |
+| `pack`           | `hi-mr-ur`       | Which model pack to use                                              |
+| `language`       | `hi`             | `hi`, `mr` or `ur`                                                   |
+| `trigger`        | `CTRL+ALT+space` | Suggested shortcut; the desktop may keep another one you approved    |
+| `paste`          | `ctrl+v`         | Use `ctrl+shift+v` for terminals                                     |
+| `min_hold_ms`    | `300`            | Holds shorter than this are treated as accidental taps and discarded |
+| `max_seconds`    | `120`            | Longest single dictation                                             |
+| `paste_delay_ms` | `100`            | Wait between setting the clipboard and pressing Ctrl+V               |
+| `notifications`  | `true`           | Desktop notifications for errors and a missing model                 |
+
+### Known limits
+
+- **Your clipboard is overwritten** by every dictation; it is not restored.
+- **Terminals** need `paste = "ctrl+shift+v"`, and one setting cannot serve both a terminal and
+  other apps.
+- **Only GNOME on Wayland has been tried.** KDE, X11, Qt, browsers and Electron are untested.
+- If you release the modifiers before the main key, GNOME never reports the release; the app
+  notices by the missing key repeat (needs key repeat enabled, which is the default).
+- No tray icon, no cancel key, no language switching while running, no Windows or macOS.
 
 Models go in `~/.local/share/swaraq-lite` (or the platform's equivalent); set `SWARAQ_LITE_DATA` to
-put them elsewhere.
+put them elsewhere. The binary links `libasound.so.2` at run time, which every desktop distribution
+ships. TinyASR itself has no runtime dependencies.
 
 The `apps/*` npm workspace glob matches this folder, but npm ignores directories without a
 `package.json`, so adding it does not affect the web or desktop builds.

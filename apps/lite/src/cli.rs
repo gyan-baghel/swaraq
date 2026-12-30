@@ -29,6 +29,12 @@ USAGE:
     swaraq-lite devices                       List microphones
     swaraq-lite record [OPTIONS]              Record from the microphone until Enter, then transcribe
 
+    swaraq-lite setup [--yes] [--autostart|--no-autostart]
+                                              One-time setup: settings, model, desktop entry, permissions
+    swaraq-lite run [--language CODE]         Run the dictation daemon: hold the shortcut, speak, release
+    swaraq-lite insert-test [TEXT]            Paste a sample sentence after a countdown, to test insertion
+    swaraq-lite doctor                        Check that everything dictation needs is in place
+
 OPTIONS (record only):
     --device ID          Microphone to use, from `devices` (default: the system default)
     --save FILE          Also keep the recording as a 16 kHz mono WAV
@@ -47,6 +53,7 @@ Files are stored in $SWARAQ_LITE_DATA, or the platform's data directory when tha
 ";
 
 pub fn run(args: Vec<String>) -> ExitCode {
+    crate::logging::init();
     match dispatch(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Usage(message)) => {
@@ -90,6 +97,7 @@ fn dispatch(args: &[String]) -> std::result::Result<(), Failure> {
         Some("transcribe") => transcribe(rest(), false),
         Some("bench") => transcribe(rest(), true),
         Some("devices") => devices(),
+        Some("run" | "setup" | "doctor" | "insert-test") => daemon_command(args),
         Some("record") => record(rest()),
         Some(other) => Err(usage(format!("unknown command `{other}`"))),
     }
@@ -99,7 +107,36 @@ fn pack_named(id: &str) -> Result<&'static Pack> {
     catalog::find(id).ok_or_else(|| Error::UnknownPack(id.to_string()))
 }
 
-fn mib(bytes: u64) -> String {
+/// Download and install a pack, drawing progress on stderr.
+pub(crate) fn install_pack(dir: &std::path::Path, pack: &'static Pack) -> Result<PathBuf> {
+    eprintln!(
+        "Installing {} ({}) from Hugging Face…",
+        pack.id,
+        mib(pack.download_bytes())
+    );
+    // Redraw only when the line would change, so a fast link does not flood the terminal.
+    let mut last_line = String::new();
+    let result = install::install(dir, pack, &HttpFetcher, &mut |p| {
+        let total = p.total.map_or(String::new(), |t| format!(" / {}", mib(t)));
+        let line = format!(
+            "  [{}/{}] {}: {}{}",
+            p.index,
+            p.count,
+            p.file,
+            mib(p.received),
+            total
+        );
+        if line != last_line {
+            eprint!("\r{line}   ");
+            let _ = std::io::stderr().flush();
+            last_line = line;
+        }
+    });
+    eprintln!();
+    result
+}
+
+pub(crate) fn mib(bytes: u64) -> String {
     format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
 }
 
@@ -136,31 +173,7 @@ fn models(args: &[String]) -> std::result::Result<(), Failure> {
                 println!("{} is already installed.", pack.id);
                 return Ok(());
             }
-            eprintln!(
-                "Installing {} ({}) from Hugging Face…",
-                pack.id,
-                mib(pack.download_bytes())
-            );
-            // Redraw only when the line would change, so a fast link does not flood the terminal.
-            let mut last_line = String::new();
-            let result = install::install(&dir, pack, &HttpFetcher, &mut |p| {
-                let total = p.total.map_or(String::new(), |t| format!(" / {}", mib(t)));
-                let line = format!(
-                    "  [{}/{}] {}: {}{}",
-                    p.index,
-                    p.count,
-                    p.file,
-                    mib(p.received),
-                    total
-                );
-                if line != last_line {
-                    eprint!("\r{line}   ");
-                    let _ = std::io::stderr().flush();
-                    last_line = line;
-                }
-            });
-            eprintln!();
-            let target = result?;
+            let target = install_pack(&dir, pack)?;
             println!("Installed {} in {}", pack.id, target.display());
             Ok(())
         }
@@ -459,6 +472,63 @@ fn peak_memory_bytes() -> Option<u64> {
     let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
     let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
     Some(kib * 1024)
+}
+
+#[cfg(target_os = "linux")]
+fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
+    use crate::app;
+    let rest = &args[1..];
+    let mut language = None;
+    let mut yes = false;
+    let mut autostart: Option<bool> = None;
+    let mut seconds = 4u64;
+    let mut words: Vec<&str> = Vec::new();
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--language" => {
+                i += 1;
+                language = Some(
+                    rest.get(i)
+                        .ok_or_else(|| usage("`--language` needs a value"))?
+                        .as_str(),
+                );
+            }
+            "--seconds" => {
+                i += 1;
+                seconds = rest
+                    .get(i)
+                    .and_then(|v| v.parse().ok())
+                    .filter(|s| (1..=60).contains(s))
+                    .ok_or_else(|| usage("`--seconds` must be between 1 and 60"))?;
+            }
+            "--yes" | "-y" => yes = true,
+            "--autostart" => autostart = Some(true),
+            "--no-autostart" => autostart = Some(false),
+            flag if flag.starts_with('-') => return Err(usage(format!("unknown option `{flag}`"))),
+            word => words.push(word),
+        }
+        i += 1;
+    }
+    match args[0].as_str() {
+        "run" if words.is_empty() => app::run(app::load_config(language)?)?,
+        "setup" if words.is_empty() => app::setup(yes, autostart)?,
+        "doctor" if words.is_empty() => app::doctor()?,
+        "insert-test" if words.len() <= 1 => {
+            let config = app::load_config(language)?;
+            app::insert_test(&config, words.first().copied(), seconds)?;
+        }
+        other => return Err(usage(format!("unexpected arguments for `{other}`"))),
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
+    Err(Failure::Error(Error::Other(format!(
+        "`{}` is only available on Linux for now (Windows and macOS are planned)",
+        args[0]
+    ))))
 }
 
 #[cfg(test)]

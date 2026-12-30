@@ -37,6 +37,9 @@ dirs = "6"
 cpal = "0.18"
 rubato = "5"
 audioadapter-buffers = "5"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+log = "0.4"
 
 # TinyASR's kernels are written for the optimizer; unoptimized they are too slow to use.
 [profile.dev.package.tinyasr]
@@ -46,4 +49,7 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 # `panic = "abort"` is decided in M2, once the audio and hotkey threads exist (Architecture.md).

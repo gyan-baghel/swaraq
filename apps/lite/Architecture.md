@@ -1,7 +1,7 @@
 # Architecture — Swaraq Lite
 
-> **Status: design only.** No code exists yet. Everything below is a plan, and where a claim is
-> unverified it says so. Read [README.md](README.md) first for the goals.
+> **Status: M0, M1 and the Linux part of M2 are built; the rest is design.** Parts marked ✔ exist; the
+> rest is a plan, and where a claim is unverified it says so. Read [README.md](README.md) first for the goals.
 
 This document records what we are building, how the pieces fit, which decisions are made, and which
 are still open. It is meant to be edited as spikes answer the open questions. Ideas that are not part of this
@@ -671,16 +671,25 @@ apps/lite/
 └── src/
     ├── lib.rs                  ✔ the library; main.rs stays thin so everything is testable
     ├── main.rs                 ✔ entry point
-    ├── cli.rs                  ✔ subcommands (M2 adds `run` and `doctor`)
+    ├── cli.rs                  ✔ subcommands, including `run`, `setup`, `doctor`, `insert-test`
     ├── error.rs                ✔ one error type for the crate
-    ├── paths.rs                ✔ data directory (config and cache directories come with M2)
+    ├── paths.rs                ✔ data directory
+    ├── config.rs               ✔ config.toml: load, validate, defaults
+    ├── hold.rs                 ✔ press/release state machine with the release watchdog (pure, unit-tested)
+    ├── logging.rs              ✔ tiny stderr logger, level from SWARAQ_LOG
     ├── audio/
     │   ├── mod.rs              ✔ WAV reading and writing
     │   ├── capture.rs          ✔ cpal stream, downmix, capped buffer, start-up timing
     │   └── resample.rs         ✔ rubato wrapper, whole recording to 16 kHz mono
-    ├── app.rs                  the state machine and event loop (M2)
-    ├── config.rs               load, validate, defaults (M2)
-    ├── state.rs                state.toml: choices made from the tray (M2)
+    ├── app.rs                  ✔ Linux daemon: event loop, worker thread, `setup`, `doctor`, `insert-test`
+    ├── state.rs                state.toml: choices made from the tray (not built; needs a tray)
+    ├── linux/                  ✔ Linux desktop plumbing, all through D-Bus portals (zbus)
+    │   ├── portal.rs           ✔ connect and register, Request/Response helper
+    │   ├── shortcuts.rs        ✔ GlobalShortcuts portal: hold-to-talk key events
+    │   ├── typist.rs           ✔ RemoteDesktop + Clipboard portals: set clipboard, press Ctrl+V, saved permission
+    │   ├── notify.rs           ✔ desktop notifications
+    │   ├── settings.rs         ✔ key-repeat settings used by the release watchdog
+    │   └── desktop.rs          ✔ .desktop entry and autostart
     ├── asr/
     │   ├── mod.rs              ✔
     │   ├── engine.rs           ✔ the only module that imports tinyasr; takes a ModelInput
@@ -692,17 +701,13 @@ apps/lite/
     │   └── source/
     │       ├── mod.rs          ✔ trait ModelSource, enum ModelInput
     │       └── disk.rs         ✔ packs installed under the data directory (the only one for now)
-    ├── input/                  (M2, M4, M5)
+    ├── input/                  (M4, M5; Linux uses linux/shortcuts.rs, with evdev as an unbuilt fallback)
     │   ├── mod.rs              KeyEvent, listener trait
-    │   ├── linux.rs            evdev
     │   ├── windows.rs
     │   └── macos.rs
-    ├── insert/                 (M2, M4, M5)
+    ├── insert/                 (M4, M5; Linux uses linux/typist.rs; clipboard restore and the uinput fallback are unbuilt)
     │   ├── mod.rs              Inserter trait, capabilities, fallback to clipboard
     │   ├── clipboard.rs        save, set, paste, conditional restore
-    │   ├── portal.rs           Linux RemoteDesktop and Clipboard portals (primary on GNOME, KDE)
-    │   ├── uinput.rs           Linux virtual keyboard (fallback; Latin text)
-    │   ├── setup.rs            Linux device-access detection and grant
     │   ├── windows.rs
     │   └── macos.rs
     └── ui/                     (M2, later)
@@ -712,15 +717,17 @@ apps/lite/
 
 Subcommands, so each stage can be run and debugged alone (this is how M0 and M1 are tested):
 
-| Command                         | Purpose                                                          |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `swaraq-lite run`               | The daemon: hotkey, mic, recognition, insertion (M2)             |
-| `swaraq-lite transcribe <file>` | ✔ Decode a recording and print the text                         |
-| `swaraq-lite record`            | ✔ Record until Enter, then transcribe (M1)                      |
-| `swaraq-lite devices`           | ✔ List microphones                                              |
-| `swaraq-lite models`            | ✔ List, install, remove packs (`verify` is not built yet)       |
-| `swaraq-lite bench`             | ✔ Report real-time factor, load time and memory (Linux)         |
-| `swaraq-lite doctor`            | Check microphone, input-device access, insertion capability (M2) |
+| Command                         | Purpose                                                               |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `swaraq-lite run`               | ✔ The daemon: hotkey, mic, recognition, insertion (Linux)            |
+| `swaraq-lite setup`             | ✔ One-time: config, model, desktop entry, autostart, permissions     |
+| `swaraq-lite insert-test`       | ✔ Paste a sample Hindi sentence after a countdown                    |
+| `swaraq-lite transcribe <file>` | ✔ Decode a recording and print the text                              |
+| `swaraq-lite record`            | ✔ Record until Enter, then transcribe (M1)                           |
+| `swaraq-lite devices`           | ✔ List microphones                                                   |
+| `swaraq-lite models`            | ✔ List, install, remove packs (`verify` is not built yet)            |
+| `swaraq-lite bench`             | ✔ Report real-time factor, load time and memory (Linux)              |
+| `swaraq-lite doctor`            | ✔ Check session, config, model, portals, permission, mic, key repeat |
 
 `doctor` matters: on Linux, most failures are a missing one-time grant, and the desktop app learned
 to report exactly what is missing instead of failing silently.
@@ -863,17 +870,17 @@ folder or a shared lock file. Concretely:
 
 These are **targets**, not measurements. M0 turns each into a measured number, and CI then guards it.
 
-| Metric                                  | Target                                   | Basis                                                                                                                |
-| --------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Release binary, stripped, no model      | under 10 MB                              | **4.7 MB measured at M1** (3.5 MB at M0, before audio capture and resampling); it will grow with tray and input code |
-| Model on disk (`hi-mr-ur`)              | about 43 MB unpacked, 31.8 MB downloaded | Measured in the desktop integration                                                                                  |
-| Resident memory, model loaded           | about 120 MiB                            | Upstream's figure; **119–132 MiB peak measured at M0**                                                               |
-| Resident memory, idle, model unloaded   | tens of MB, tray only                    | Estimate                                                                                                             |
-| CPU while idle                          | 0%                                       | Design: all threads block on I/O                                                                                     |
-| Real-time factor                        | tens of × realtime                       | **0.04–0.05 measured at M0** (about 20–25× realtime), see below                                                      |
-| Model load time                         | under 1 s                                | **0.35 s measured at M0**                                                                                            |
-| Key down to microphone open             | under 100 ms                             | Target; M1                                                                                                           |
-| Key up to inserted text (5 s dictation) | under about 0.5 s                        | Target; with incremental decoding only the last piece is left to decode                                              |
+| Metric                                  | Target                                   | Basis                                                                                                              |
+| --------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Release binary, stripped, no model      | under 10 MB                              | **6.75 MB measured at M2** (3.5 MB at M0, 4.7 MB at M1); the D-Bus client added about 2 MB; a tray will add more   |
+| Model on disk (`hi-mr-ur`)              | about 43 MB unpacked, 31.8 MB downloaded | Measured in the desktop integration                                                                                |
+| Resident memory, model loaded           | about 120 MiB                            | Upstream's figure; **119–132 MiB peak measured at M0**                                                             |
+| Resident memory, idle, model unloaded   | tens of MB, tray only                    | Estimate                                                                                                           |
+| CPU while idle                          | 0%                                       | Design: all threads block on I/O                                                                                   |
+| Real-time factor                        | tens of × realtime                       | **0.04–0.05 measured at M0** (about 20–25× realtime), see below                                                    |
+| Model load time                         | under 1 s                                | **0.35 s measured at M0**                                                                                          |
+| Key down to microphone open             | under 100 ms                             | Target; M1                                                                                                         |
+| Key up to inserted text (5 s dictation) | under about 0.5 s                        | **Met in live use (M2):** 5.5–6.8 s dictations recognised in 0.29–0.42 s, inserted about 0.1 s later (about 0.5 s) |
 
 **Units.** Sizes we measured are decimal megabytes (bytes ÷ 1,000,000); upstream quotes mebibytes
 (bytes ÷ 1,048,576). The same file is 31.8 MB or 30.4 MiB, so figures from the two sources are not
@@ -972,21 +979,21 @@ code.
 
 Ordered roughly by how much they could change the plan.
 
-| #   | Risk or question                      | Why it matters                                                                                                                                               | How we find out                                                                                           |
-| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| 1   | **Non-Latin text insertion on Linux** | **GNOME Wayland is answered** (portal clipboard plus Ctrl+V works, permission remembered). KDE, X11, other toolkits, terminals and clipboard restore are not | Repeat the spike on KDE and X11; test Qt, browser and terminal; prototype clipboard restore               |
-| 2   | **Decode speed on our hardware**      | Decides whether on-release mode feels instant, and so whether live mode is urgent                                                                            | M0 `bench`                                                                                                |
-| 3   | **Windows and macOS hold-to-talk**    | Not implemented anywhere in this repo yet                                                                                                                    | M4, M5 spikes                                                                                             |
-| 4   | **Hindi–English code-mixing quality** | Dictation often mixes them; the Hindi pack wrote some English words in Latin script in our test                                                              | Evaluate with real mixed speech; consider an `en-*` hotkey as a workaround                                |
-| 5   | **Incremental `Transcription`**       | Pieces are handed out only once a pause of about 1.5 s has been heard (measured, see M0), so it helps only for dictations with long pauses                   | Plan for the tail latency measured in M0; do not count on early pieces                                    |
-| 6   | **No language auto-detect**           | One language per session. `tinylid` could detect it, but only from audio already spoken                                                                      | Decide after M2; a hotkey per language is the simple alternative                                          |
-| 7   | **Overlay on GNOME Wayland**          | A non-focusable always-on-top window may not be possible for a plain client                                                                                  | Spike in M3; tray tooltip text is the fallback                                                            |
-| 8   | **Upstream stability**                | The project is days old, was GPL until 2026-12-29, and is not yet on crates.io under Apache-2.0                                                              | Pin the commit; watch the relicense and releases                                                          |
-| 9   | **Training-data attribution**         | YODAS v3 is CC BY 3.0                                                                                                                                        | Carry upstream's attribution in `THIRD_PARTY.md`                                                          |
-| 10  | **Microphone start latency**          | Audio is buffered from key down, so only the device's own start-up time can clip speech                                                                      | Measured in M1: 45–60 ms to open, first audio 22–61 ms after play, on one machine. Repeat on others       |
-| 11  | **macOS main-thread requirement**     | `enigo` may need the main thread, which conflicts with a separate inserter thread                                                                            | Check in M5 (unverified, from memory)                                                                     |
-| 12  | **Two copies of `tinyasr`**           | Lite and the desktop app each vendor TinyASR, so they can end up on different commits                                                                        | Each `VENDORED.md` records its commit; check both when bumping (see Reuse)                                |
-| 13  | **Portal release is not guaranteed**  | On GNOME, releasing a chord's modifiers before its main key sends no `Deactivated`, so recording could not stop                                              | Watchdog on the repeating `Activated`; prefer a bare-key trigger (untested); keep `evdev` as the fallback |
+| #   | Risk or question                      | Why it matters                                                                                                                                                                                                    | How we find out                                                                                           |
+| --- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1   | **Non-Latin text insertion on Linux** | **GNOME Wayland works end to end** (the daemon inserted Hindi three times in a row in the owner's real use; permission remembered across runs). KDE, X11, other toolkits, terminals and clipboard restore are not | Repeat the spike on KDE and X11; test Qt, browser and terminal; prototype clipboard restore               |
+| 2   | **Decode speed on our hardware**      | Decides whether on-release mode feels instant, and so whether live mode is urgent                                                                                                                                 | M0 `bench`                                                                                                |
+| 3   | **Windows and macOS hold-to-talk**    | Not implemented anywhere in this repo yet                                                                                                                                                                         | M4, M5 spikes                                                                                             |
+| 4   | **Hindi–English code-mixing quality** | Dictation often mixes them; the Hindi pack wrote some English words in Latin script in our test                                                                                                                   | Evaluate with real mixed speech; consider an `en-*` hotkey as a workaround                                |
+| 5   | **Incremental `Transcription`**       | Pieces are handed out only once a pause of about 1.5 s has been heard (measured, see M0), so it helps only for dictations with long pauses                                                                        | Plan for the tail latency measured in M0; do not count on early pieces                                    |
+| 6   | **No language auto-detect**           | One language per session. `tinylid` could detect it, but only from audio already spoken                                                                                                                           | Decide after M2; a hotkey per language is the simple alternative                                          |
+| 7   | **Overlay on GNOME Wayland**          | A non-focusable always-on-top window may not be possible for a plain client                                                                                                                                       | Spike in M3; tray tooltip text is the fallback                                                            |
+| 8   | **Upstream stability**                | The project is days old, was GPL until 2026-12-29, and is not yet on crates.io under Apache-2.0                                                                                                                   | Pin the commit; watch the relicense and releases                                                          |
+| 9   | **Training-data attribution**         | YODAS v3 is CC BY 3.0                                                                                                                                                                                             | Carry upstream's attribution in `THIRD_PARTY.md`                                                          |
+| 10  | **Microphone start latency**          | Audio is buffered from key down, so only the device's own start-up time can clip speech                                                                                                                           | Measured in M1: 45–60 ms to open, first audio 22–61 ms after play, on one machine. Repeat on others       |
+| 11  | **macOS main-thread requirement**     | `enigo` may need the main thread, which conflicts with a separate inserter thread                                                                                                                                 | Check in M5 (unverified, from memory)                                                                     |
+| 12  | **Two copies of `tinyasr`**           | Lite and the desktop app each vendor TinyASR, so they can end up on different commits                                                                                                                             | Each `VENDORED.md` records its commit; check both when bumping (see Reuse)                                |
+| 13  | **Portal release is not guaranteed**  | On GNOME, releasing a chord's modifiers before its main key sends no `Deactivated`, so recording could not stop                                                                                                   | Watchdog on the repeating `Activated`; prefer a bare-key trigger (untested); keep `evdev` as the fallback |
 
 ## Milestones and acceptance
 
@@ -1067,14 +1074,29 @@ part of M2, and it decides whether the live mode (M3) is worth building.
 
 ### M2 — Linux daemon
 
-- `run`: hold-to-talk (GlobalShortcuts portal, `evdev` fallback), on-release decoding, insertion, tray icon, TOML config, `doctor`.
-- The first-run flow: model-needed tray state, consent, download with progress.
-- Short-tap discard, the optional cancel key, and "Copy last dictation".
-- Audio buffered while the model loads, so the first words are never lost.
-- The insertion spike (risk 1) is finished for KDE and X11 as well as GNOME, and its results are written into this file (GNOME is done).
+**Status (2026-12-30): built for GNOME on Wayland and used for real by the project owner; not
+closed.** Acceptance below needs more than one app and session.
+
+Built: hold-to-talk through the GlobalShortcuts portal, on-release decoding, insertion through the
+RemoteDesktop and Clipboard portals (Ctrl+V, or Ctrl+Shift+V for terminals), a release watchdog,
+short-tap discard, TOML config, `setup`, `doctor`, `insert-test`, notifications, an optional
+autostart entry. Audio is captured from key down while the model loads in a worker thread.
+
+Not built: tray icon (GNOME has none by default), first-run download from a tray (`setup` does it from
+the terminal), the optional cancel key, "Copy last dictation", clipboard restore, the `evdev` and
+`uinput` fallbacks, language switching while running, `state.toml`.
+
+What was shown live, on one machine (GNOME Shell 51.2, Wayland): `doctor` all green; three
+dictations of 5.5–6.8 s were each recognised in 0.29–0.42 s and inserted about 0.1 s later, and the
+text was correct; with the permissions saved, the daemon was ready 0.42 s after start. **Not
+verified live:** the release watchdog and short-tap discard (unit-tested only), terminals, Qt,
+browsers, Electron, KDE, X11, a bare-key trigger such as F9, permissions across a reboot, Marathi
+and Urdu.
+
 - Accepted when Hindi text is inserted into a GTK app, a Qt app, a browser text field and a terminal
   on at least one Wayland session and one X11 session, with no permission prompt after the one-time
   setup, and a failure always leaves the text on the clipboard with a visible notice.
+- The insertion spike (risk 1) is finished for KDE and X11 as well as GNOME (GNOME is done).
 
 ### M3 — Live mode
 
@@ -1134,3 +1156,8 @@ Decisions made so far, so they are not relitigated without new information.
 | 2026-12-30 | `ureq` on rustls with the `ring` provider, not `aws-lc-rs`                                                                    | No cmake or extra C build, smaller binary. Post-quantum key exchange does not matter: files are public and checked against a pinned SHA-256                                                                                                        |
 | 2026-12-30 | On-release mode decodes incrementally during recording, insert once at key up                                                 | Hides decode latency only across pauses of about 1.5 s or more; **measured in M0, see risk 5**                                                                                                                                                     |
 | 2026-12-30 | Do not load the paragraph model                                                                                               | Keeps committed text append-only                                                                                                                                                                                                                   |
+| 2026-12-30 | The Linux daemon decodes the whole recording at key up, not incrementally                                                     | Simplest thing that met the target: 5.5–6.8 s of speech was recognised in 0.29–0.42 s in live use. Incremental decoding stays a later option (risk 5)                                                                                              |
+| 2026-12-30 | `zbus` 5 with `blocking-api`, not zbus 6                                                                                      | zbus 6 removed the blocking module; threads and channels are used throughout, so no async runtime is needed                                                                                                                                        |
+| 2026-12-30 | The daemon registers as `com.vanuku.swaraq.Lite` and `setup` installs a matching `.desktop` entry                             | The portals refuse an unidentified host app ("App info not found"); found in the hotkey spike                                                                                                                                                      |
+| 2026-12-30 | A watchdog ends a hold when key repeat stops                                                                                  | GNOME sends no `Deactivated` if the modifiers are released first; the silence limit is the key-repeat delay plus 250 ms. Unit-tested only so far                                                                                                   |
+| 2026-12-30 | The recognised text is logged only at debug level                                                                             | Dictation is private; the info log shows a character count                                                                                                                                                                                         |
