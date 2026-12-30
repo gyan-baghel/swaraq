@@ -339,7 +339,8 @@ Ctrl+V key press, so the paste strategy needs no `/dev/uinput` where the portal 
 
 ### Spike results: GNOME on Wayland (2026-12-30)
 
-The spike is [`spikes/insertion_portal.py`](spikes/insertion_portal.py), a throwaway script that
+The spike was `spikes/insertion_portal.py`, a throwaway Python script (removed from the tree; it is in
+the git history up to commit `7d28cd5`) that
 opens its own test window and injects input **only while that window is active** (it checks before
 every key). It tried three methods against four texts (Hindi with conjuncts and matras, Marathi, Urdu
 in right-to-left script, and mixed Latin and Devanagari with digits). A result is a pass only if the
@@ -451,7 +452,7 @@ the key from the focused window.
 
 ### Spike results: GlobalShortcuts portal on GNOME (2026-12-30)
 
-[`spikes/hotkey_portal.py`](spikes/hotkey_portal.py) binds one shortcut through the
+`spikes/hotkey_portal.py` (also in the git history up to `7d28cd5`) bound one shortcut through the
 `org.freedesktop.portal.GlobalShortcuts` interface and measures the `Activated` and `Deactivated`
 signals. To need nobody at the keyboard it presses the keys itself through the RemoteDesktop
 portal, so these are **synthetic key events through the compositor, not a physical keyboard**.
@@ -667,7 +668,6 @@ apps/lite/
 ├── rust-toolchain.toml         ✔ stable
 ├── README.md, Architecture.md, Improvements.md   ✔
 ├── vendor/tinyasr/             ✔ unmodified upstream source + VENDORED.md (see "Reuse")
-├── spikes/                     ✔ throwaway experiments (insertion_portal.py, hotkey_portal.py); not part of the build
 └── src/
     ├── lib.rs                  ✔ the library; main.rs stays thin so everything is testable
     ├── main.rs                 ✔ entry point
