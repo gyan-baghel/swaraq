@@ -162,9 +162,9 @@ fn icon_data(window: HWND) -> NOTIFYICONDATAW {
             Status::Listening => "listening",
             Status::Working => "recognising",
         };
-        (s.status, format!("Swaraq Lite: {state} ({name})"))
+        (s.status, format!("Vanuku Dictate: {state} ({name})"))
     })
-    .unwrap_or((Status::Loading, "Swaraq Lite".to_owned()));
+    .unwrap_or((Status::Loading, "Vanuku Dictate".to_owned()));
     // Stock icons: nothing to ship, and the state is readable at a glance.
     let stock = match status {
         Status::Loading => IDI_QUESTION,
@@ -182,7 +182,7 @@ fn run_window(ready: Sender<bool>) {
     // SAFETY: plain Win32 window creation and message loop, all on this thread.
     unsafe {
         let instance = GetModuleHandleW(std::ptr::null());
-        let class_name = wide("SwaraqLiteTray");
+        let class_name = wide("VanukuDictateTray");
         let class = WNDCLASSW {
             style: 0,
             lpfnWndProc: Some(window_proc),
@@ -196,7 +196,7 @@ fn run_window(ready: Sender<bool>) {
             lpszClassName: class_name.as_ptr(),
         };
         RegisterClassW(&class);
-        let title = wide("Swaraq Lite");
+        let title = wide("Vanuku Dictate");
         let window = CreateWindowExW(
             0,
             class_name.as_ptr(),

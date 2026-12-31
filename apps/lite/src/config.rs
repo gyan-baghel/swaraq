@@ -1,4 +1,4 @@
-//! The user's settings: `~/.config/swaraq-lite/config.toml`.
+//! The user's settings: `~/.config/vanuku-dictate/config.toml`.
 //!
 //! The file is optional. Every key has a default, and an unknown key is an error rather than being
 //! ignored, so a typo cannot silently do nothing. The app never rewrites this file; choices it
@@ -32,7 +32,7 @@ pub enum Decoding {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
-    /// Language pack to use. See `swaraq-lite models`.
+    /// Language pack to use. See `vanuku-dictate models`.
     pub pack: String,
     /// Language inside the pack (`hi`, `mr` or `ur` for the default pack). Empty means the first
     /// language of the pack.
@@ -91,14 +91,14 @@ impl Default for Config {
 }
 
 /// The file written by `setup`, so every option is discoverable.
-pub const DEFAULT_FILE: &str = r#"# Swaraq Lite settings. Every line is optional; these are the defaults.
-# Restart `swaraq-lite run` after changing anything.
+pub const DEFAULT_FILE: &str = r#"# Vanuku Dictate settings. Every line is optional; these are the defaults.
+# Restart `vanuku-dictate run` after changing anything.
 
-# Language pack: `swaraq-lite models` lists them all (hi-mr-ur, en-es-it-pt, en-fa, ...). Run
-# `swaraq-lite models install <pack>` or `swaraq-lite setup` to download one.
+# Language pack: `vanuku-dictate models` lists them all (hi-mr-ur, en-es-it-pt, en-fa, ...). Run
+# `vanuku-dictate models install <pack>` or `vanuku-dictate setup` to download one.
 pack = "hi-mr-ur"
 
-# The language inside the pack, as `swaraq-lite models` shows it (hi, mr or ur for the default
+# The language inside the pack, as `vanuku-dictate models` shows it (hi, mr or ur for the default
 # pack). Leave it out for the first language of the pack.
 # language = "hi"
 
@@ -145,7 +145,8 @@ notifications = true
 # times more CPU while you speak. The tray menu switches between the two.
 decoding = "on-release"
 
-# With decoding = "live": show the words that are not final yet, where the platform can show them.
+# With decoding = "live": show the words that are not final yet in the tray tooltip. Desktops that
+# draw tray tooltips (KDE) show them; GNOME does not, so nothing appears there.
 partial_text = true
 "#;
 
@@ -167,11 +168,11 @@ pub struct Overrides<'a> {
 }
 
 pub fn config_path() -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("SWARAQ_LITE_CONFIG").filter(|v| !v.is_empty()) {
+    if let Some(path) = std::env::var_os("VANUKU_DICTATE_CONFIG").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(path));
     }
     dirs::config_dir()
-        .map(|d| d.join("swaraq-lite").join("config.toml"))
+        .map(|d| d.join("vanuku-dictate").join("config.toml"))
         .ok_or_else(|| Error::Config("no configuration directory is available".into()))
 }
 
@@ -440,13 +441,13 @@ mod tests {
 
     #[test]
     fn a_missing_file_gives_defaults() {
-        let c = Config::load(Path::new("/nonexistent/swaraq/config.toml")).unwrap();
+        let c = Config::load(Path::new("/nonexistent/vanuku-dictate/config.toml")).unwrap();
         assert_eq!(c, Config::default());
     }
 
     #[test]
     fn a_broken_file_names_itself() {
-        let dir = std::env::temp_dir().join(format!("swaraq-lite-cfg-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("vanuku-dictate-cfg-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("config.toml");
         std::fs::write(&file, "language = \"zz\"").unwrap();

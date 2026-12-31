@@ -86,7 +86,7 @@ pub fn entry_text(exe: &Path, autostart: bool) -> String {
     let mut text = format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=Swaraq Lite\n\
+         Name=Vanuku Dictate\n\
          Comment=Offline dictation for Hindi, Marathi and Urdu\n\
          Exec={} run\n\
          Icon={}\n\
@@ -174,8 +174,8 @@ mod tests {
     #[test]
     fn exec_paths_are_quoted_and_escaped() {
         assert_eq!(
-            quote_exec(Path::new("/usr/bin/swaraq-lite")),
-            "\"/usr/bin/swaraq-lite\""
+            quote_exec(Path::new("/usr/bin/vanuku-dictate")),
+            "\"/usr/bin/vanuku-dictate\""
         );
         assert_eq!(
             quote_exec(Path::new("/home/a b/$x/s\"q")),
@@ -185,9 +185,9 @@ mod tests {
 
     #[test]
     fn the_entry_runs_the_daemon_and_is_named_for_the_app_id() {
-        let text = entry_text(Path::new("/opt/swaraq-lite"), false);
+        let text = entry_text(Path::new("/opt/vanuku-dictate"), false);
         assert!(text.starts_with("[Desktop Entry]\n"));
-        assert!(text.contains("Exec=\"/opt/swaraq-lite\" run\n"));
+        assert!(text.contains("Exec=\"/opt/vanuku-dictate\" run\n"));
         assert!(!text.contains("Autostart"));
         assert!(entry_text(Path::new("/x"), true).contains("X-GNOME-Autostart-enabled=true"));
         assert!(entry_path().unwrap().ends_with(format!("{APP_ID}.desktop")));
@@ -195,11 +195,12 @@ mod tests {
 
     #[test]
     fn an_appimage_is_launched_by_its_file_not_its_mount() {
-        let dir = std::env::temp_dir().join(format!("swaraq-lite-appimage-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("vanuku-dictate-appimage-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let image = dir.join("Swaraq-Lite.AppImage");
+        let image = dir.join("Vanuku-Dictate.AppImage");
         std::fs::write(&image, b"x").unwrap();
-        let mount = PathBuf::from("/tmp/.mount_abc/usr/bin/swaraq-lite");
+        let mount = PathBuf::from("/tmp/.mount_abc/usr/bin/vanuku-dictate");
 
         let chosen = launch_target_for(Some(image.clone().into()), mount.clone());
         assert_eq!(chosen, image);
@@ -218,7 +219,8 @@ mod tests {
 
     #[test]
     fn writing_is_skipped_when_nothing_changed() {
-        let dir = std::env::temp_dir().join(format!("swaraq-lite-desktop-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("vanuku-dictate-desktop-{}", std::process::id()));
         let file = dir.join("a").join("x.desktop");
         assert!(write_if_changed(&file, "one").unwrap());
         assert!(!write_if_changed(&file, "one").unwrap());

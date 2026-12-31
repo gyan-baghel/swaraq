@@ -8,7 +8,7 @@ name: Release
 # Trigger: push a tag like v0.1.0. The tag must match the version in apps/lite/Cargo.toml.
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
   workflow_dispatch:
 
 env:
@@ -71,9 +71,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
-          $name = "swaraq-lite-$version-windows-x86_64"
+          $name = "vanuku-dictate-$version-windows-x86_64"
           New-Item -ItemType Directory -Path "dist/$name" -Force | Out-Null
-          Copy-Item target/release/swaraq-lite.exe "dist/$name/"
+          Copy-Item target/release/vanuku-dictate.exe "dist/$name/"
           Copy-Item packaging/linux/NOTICE.txt "dist/$name/NOTICE.txt"
           Copy-Item vendor/tinyasr/LICENSE "dist/$name/LICENSE.tinyasr"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
@@ -102,6 +102,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" --draft --verify-tag --title "Swaraq Lite ${GITHUB_REF_NAME}" \
+          gh release create "${GITHUB_REF_NAME}" --draft --verify-tag --title "Vanuku Dictate ${GITHUB_REF_NAME}" \
             --notes "Linux (GNOME on Wayland) is the tested platform. The Windows zip is built but has never been run on Windows. Check the downloads against SHA256SUMS." \
             dist/*

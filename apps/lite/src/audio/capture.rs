@@ -102,11 +102,13 @@ impl Capture {
             Some(id) => {
                 let id = id.parse().map_err(|_| {
                     Error::Capture(format!(
-                        "`{id}` is not a device id; see `swaraq-lite devices`"
+                        "`{id}` is not a device id; see `vanuku-dictate devices`"
                     ))
                 })?;
                 host.device_by_id(&id).ok_or_else(|| {
-                    Error::Capture(format!("no input device `{id}`; see `swaraq-lite devices`"))
+                    Error::Capture(format!(
+                        "no input device `{id}`; see `vanuku-dictate devices`"
+                    ))
                 })?
             }
             None => host.default_input_device().ok_or_else(|| {

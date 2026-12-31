@@ -1,4 +1,4 @@
-//! Swaraq Lite: a small, offline dictation app for Hindi, Marathi and Urdu, built on Telegram's
+//! Vanuku Dictate: a small, offline dictation app for Hindi, Marathi and Urdu, built on Telegram's
 //! TinyASR. See `docs/Architecture.md` for the design and the milestones.
 //!
 //! This crate is independent of the other apps in the repository: it depends on nothing outside

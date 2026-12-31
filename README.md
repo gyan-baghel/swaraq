@@ -1,8 +1,8 @@
-# Swaraq
+# Vanuku Dictate
 
-_स्वर (swara) — voice, tone._
+_Offline dictation in Hindi, Marathi and Urdu._
 
-**Swaraq Lite** is a small, private dictation tool for **Hindi, Marathi and Urdu**. Hold a key,
+**Vanuku Dictate** is a small, private dictation tool for **Hindi, Marathi and Urdu**. Hold a key,
 speak, release, and the text is pasted into the window you are in. Audio never leaves your machine:
 recognition runs on-device with Telegram's [TinyASR](https://github.com/dkaraush/tinyasr) model.
 
@@ -18,11 +18,11 @@ in well under half a second.
 
 ## Repository
 
-| Folder                 | What it is                                                               |
-| ---------------------- | ------------------------------------------------------------------------ |
-| [apps/lite](apps/lite) | Swaraq Lite: the app (Rust, its own Cargo workspace) and its design docs |
-| [apps/web](apps/web)   | The marketing and privacy site (Astro)                                   |
-| [docs](docs)           | Repository-level notes: changelog and security policy                    |
+| Folder                 | What it is                                                                  |
+| ---------------------- | --------------------------------------------------------------------------- |
+| [apps/lite](apps/lite) | Vanuku Dictate: the app (Rust, its own Cargo workspace) and its design docs |
+| [apps/web](apps/web)   | The marketing and privacy site (Astro)                                      |
+| [docs](docs)           | Repository-level notes: changelog and security policy                       |
 
 The earlier Tauri desktop app (`apps/desktop`: Nemotron, Parakeet and SraVaani models, English, a
 settings window) was removed from the tree. It is still in the git history; see
@@ -36,11 +36,11 @@ Debian and Ubuntu).
 ```bash
 cd apps/lite
 cargo build --release
-./target/release/swaraq-lite setup      # model, desktop entry, permissions (asks first)
-./target/release/swaraq-lite start      # runs in the background
+./target/release/vanuku-dictate setup      # model, desktop entry, permissions (asks first)
+./target/release/vanuku-dictate start      # runs in the background
 ```
 
-Then hold **Ctrl+Alt+Space**, speak, and release. `swaraq-lite doctor` checks that everything is in
+Then hold **Ctrl+Alt+Space**, speak, and release. `vanuku-dictate doctor` checks that everything is in
 place. The full guide, including running without a terminal and sharing the app, is in
 [apps/lite/README.md](apps/lite/README.md).
 

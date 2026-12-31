@@ -14,7 +14,7 @@ pub mod tray;
 pub mod typist;
 
 /// The application id. The desktop looks for `<id>.desktop` to identify us, so the two must match.
-pub const APP_ID: &str = "com.vanuku.swaraq.Lite";
+pub const APP_ID: &str = "com.vanuku.Dictate";
 
 use crate::asr::catalog::Pack;
 use crate::config::Config;

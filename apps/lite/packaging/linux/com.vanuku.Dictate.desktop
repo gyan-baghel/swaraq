@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Swaraq Lite
+Name=Vanuku Dictate
 Comment=Offline dictation for Hindi, Marathi and Urdu
-Exec=swaraq-lite run
-Icon=com.vanuku.swaraq.Lite
+Exec=vanuku-dictate run
+Icon=com.vanuku.Dictate
 Terminal=false
 Categories=Utility;Accessibility;
 Keywords=dictation;speech;voice;typing;Hindi;Marathi;Urdu;

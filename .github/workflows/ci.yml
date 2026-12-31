@@ -30,10 +30,10 @@ jobs:
       - run: npx prettier --check "apps/lite/*.md" "apps/lite/docs/*.md" "docs/*.md" README.md AGENTS.md
 
   lite:
-    # Swaraq Lite lives in apps/lite and is its own Cargo workspace. The Windows and macOS backends
+    # Vanuku Dictate lives in apps/lite and is its own Cargo workspace. The Windows and macOS backends
     # have only ever been compiled, never run, so a green Windows or macOS job means "builds and unit
     # tests pass", nothing more.
-    name: swaraq-lite ${{ matrix.os }}
+    name: vanuku-dictate ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -78,4 +78,4 @@ jobs:
       # Only checks that the bundle can be assembled; nothing here runs the app.
       - name: macOS app bundle
         if: runner.os == 'macOS'
-        run: packaging/macos/build-app.sh target/release/swaraq-lite target/Swaraq-Lite
+        run: packaging/macos/build-app.sh target/release/vanuku-dictate target/Vanuku-Dictate

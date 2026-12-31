@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>com.vanuku.swaraq.Lite</string>
+    <string>com.vanuku.Dictate</string>
     <key>CFBundleName</key>
-    <string>Swaraq Lite</string>
+    <string>Vanuku Dictate</string>
     <key>CFBundleDisplayName</key>
-    <string>Swaraq Lite</string>
+    <string>Vanuku Dictate</string>
     <key>CFBundleExecutable</key>
-    <string>swaraq-lite</string>
+    <string>vanuku-dictate</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
@@ -26,6 +26,6 @@
     <!-- Shown in the dialog macOS raises the first time the microphone opens. Without this key the
          microphone is refused outright. -->
     <key>NSMicrophoneUsageDescription</key>
-    <string>Swaraq Lite listens while you hold the shortcut and turns your speech into text on this Mac. Nothing is recorded to disk or sent anywhere.</string>
+    <string>Vanuku Dictate listens while you hold the shortcut and turns your speech into text on this Mac. Nothing is recorded to disk or sent anywhere.</string>
 </dict>
 </plist>

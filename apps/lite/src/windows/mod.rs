@@ -10,7 +10,7 @@
 //!   one call, independent of the keyboard layout, and leaves the clipboard alone, so there is
 //!   nothing to restore and no paste key to choose (`paste` and `restore_clipboard` are ignored).
 //! * **No permission dialog.** Windows asks for nothing, with one exception: a window running as
-//!   administrator ignores keystrokes from a normal process, so dictation into it needs Swaraq Lite
+//!   administrator ignores keystrokes from a normal process, so dictation into it needs Vanuku Dictate
 //!   to run as administrator too.
 //!
 //! **This code compiles for Windows but has never been run:** it was written and compile-checked

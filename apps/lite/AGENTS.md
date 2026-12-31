@@ -1,4 +1,4 @@
-# AGENTS.md: Swaraq Lite
+# AGENTS.md: Vanuku Dictate
 
 Guidance for anyone (person or tool) changing `apps/lite`. Repository-wide rules (git) are in the
 [root AGENTS.md](../../AGENTS.md). Read [README.md](README.md) for what the app is,
@@ -45,7 +45,7 @@ The host has `cargo` but not the ALSA headers, so build in a throwaway container
 owner's own toolbox containers):
 
 ```sh
-podman run -d --name swaraq-lite-build --user root --userns=keep-id --security-opt label=disable \
+podman run -d --name vanuku-dictate-build --user root --userns=keep-id --security-opt label=disable \
   -v "$PWD":/work -v <scratch>:/scratch registry.fedoraproject.org/fedora-toolbox:44 sleep infinity
 # inside: dnf install gcc gcc-c++ make perl-FindBin perl-IPC-Cmd alsa-lib-devel; install rustup with
 # RUSTUP_HOME and CARGO_HOME in /scratch, and use CARGO_TARGET_DIR=/scratch/target

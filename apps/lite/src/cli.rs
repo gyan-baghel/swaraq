@@ -16,27 +16,27 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 const HELP: &str = "\
-swaraq-lite: offline dictation, for Hindi, Marathi and Urdu out of the box, and 70+ more languages
+vanuku-dictate: offline dictation, for Hindi, Marathi and Urdu out of the box, and 70+ more languages
 
 USAGE:
-    swaraq-lite models [list]                 List language packs and whether they are installed
-    swaraq-lite models install [PACK]         Download, verify and install a pack (default: hi-mr-ur)
-    swaraq-lite models remove PACK            Delete an installed pack
-    swaraq-lite transcribe FILE [OPTIONS]     Print the text of a WAV recording
-    swaraq-lite bench FILE [OPTIONS]          Report load time, real-time factor and memory
-    swaraq-lite devices                       List microphones
-    swaraq-lite record [OPTIONS]              Record from the microphone until Enter, then transcribe
+    vanuku-dictate models [list]                 List language packs and whether they are installed
+    vanuku-dictate models install [PACK]         Download, verify and install a pack (default: hi-mr-ur)
+    vanuku-dictate models remove PACK            Delete an installed pack
+    vanuku-dictate transcribe FILE [OPTIONS]     Print the text of a WAV recording
+    vanuku-dictate bench FILE [OPTIONS]          Report load time, real-time factor and memory
+    vanuku-dictate devices                       List microphones
+    vanuku-dictate record [OPTIONS]              Record from the microphone until Enter, then transcribe
 
-    swaraq-lite setup [--pack PACK] [--yes] [--autostart|--no-autostart]
+    vanuku-dictate setup [--pack PACK] [--yes] [--autostart|--no-autostart]
                                               One-time setup: settings, model, desktop entry, permissions
-    swaraq-lite run [--pack PACK] [--language CODE]
+    vanuku-dictate run [--pack PACK] [--language CODE]
                                               Run the dictation daemon: hold the shortcut, speak, release
-    swaraq-lite start [--pack PACK] [--language CODE]
+    vanuku-dictate start [--pack PACK] [--language CODE]
                                               Run the daemon in the background and give the terminal back
-    swaraq-lite stop                          End the running daemon
-    swaraq-lite autostart on|off              Start the daemon at login, or stop doing so
-    swaraq-lite insert-test [TEXT]            Paste a sample sentence after a countdown, to test insertion
-    swaraq-lite doctor [--pack PACK]          Check that everything dictation needs is in place
+    vanuku-dictate stop                          End the running daemon
+    vanuku-dictate autostart on|off              Start the daemon at login, or stop doing so
+    vanuku-dictate insert-test [TEXT]            Paste a sample sentence after a countdown, to test insertion
+    vanuku-dictate doctor [--pack PACK]          Check that everything dictation needs is in place
 
 OPTIONS (record only):
     --device ID          Microphone to use, from `devices` (default: the system default)
@@ -57,7 +57,7 @@ OPTIONS (transcribe, bench, record, and `run`, `start`, `setup`, `doctor` where 
     -h, --help           Show this help
     -V, --version        Show the version
 
-Files are stored in $SWARAQ_LITE_DATA, or the platform's data directory when that is unset.
+Files are stored in $VANUKU_DICTATE_DATA, or the platform's data directory when that is unset.
 ";
 
 pub fn run(args: Vec<String>) -> ExitCode {
@@ -65,7 +65,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
     match dispatch(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Usage(message)) => {
-            eprintln!("error: {message}\n\nRun `swaraq-lite --help` for usage.");
+            eprintln!("error: {message}\n\nRun `vanuku-dictate --help` for usage.");
             ExitCode::from(2)
         }
         Err(Failure::Error(e)) => {
@@ -101,7 +101,7 @@ fn dispatch(args: &[String]) -> std::result::Result<(), Failure> {
             Ok(())
         }
         Some("-V" | "--version") => {
-            println!("swaraq-lite {}", env!("CARGO_PKG_VERSION"));
+            println!("vanuku-dictate {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         Some("models" | "packs") => models(rest()),
@@ -190,7 +190,7 @@ fn models(args: &[String]) -> std::result::Result<(), Failure> {
                 );
             }
             println!(
-                "\n{} packs. `swaraq-lite models install PACK` downloads one; `*` is the pack your settings use.",
+                "\n{} packs. `vanuku-dictate models install PACK` downloads one; `*` is the pack your settings use.",
                 catalog::PACKS.len()
             );
             Ok(())
@@ -435,7 +435,7 @@ fn record(args: &[String]) -> std::result::Result<(), Failure> {
     }
     if recording.samples.is_empty() {
         return Err(Error::Capture(
-            "nothing was recorded; check the microphone is not muted (see `swaraq-lite devices`)"
+            "nothing was recorded; check the microphone is not muted (see `vanuku-dictate devices`)"
                 .into(),
         )
         .into());

@@ -28,10 +28,10 @@ pub enum Error {
         source: std::io::Error,
     },
 
-    #[error("unknown language pack `{0}`; `swaraq-lite models` lists the packs")]
+    #[error("unknown language pack `{0}`; `vanuku-dictate models` lists the packs")]
     UnknownPack(String),
 
-    #[error("language pack `{0}` is not installed; run `swaraq-lite models install {0}`")]
+    #[error("language pack `{0}` is not installed; run `vanuku-dictate models install {0}`")]
     NotInstalled(String),
 
     #[error("language `{language}` is not in pack `{pack}` (it has: {available})")]
@@ -62,7 +62,7 @@ pub enum Error {
     #[error("microphone: {0}")]
     Capture(String),
 
-    #[error("no data directory is available on this system; set SWARAQ_LITE_DATA")]
+    #[error("no data directory is available on this system; set VANUKU_DICTATE_DATA")]
     NoDataDir,
 }
 

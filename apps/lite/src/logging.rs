@@ -1,4 +1,4 @@
-//! A tiny logger: `[  12.345s] INFO message` on stderr. The level comes from `SWARAQ_LOG`
+//! A tiny logger: `[  12.345s] INFO message` on stderr. The level comes from `VANUKU_DICTATE_LOG`
 //! (`error`, `warn`, `info`, `debug`, `trace`; default `info`). Transcripts are only ever logged at
 //! `debug`, so the default log never contains what was dictated.
 
@@ -32,10 +32,10 @@ pub fn log_to_file_if_headless() {
     }
 }
 
-/// The log used when the program has no terminal, e.g. `~/.local/state/swaraq-lite/swaraq-lite.log`.
+/// The log used when the program has no terminal, e.g. `~/.local/state/vanuku-dictate/vanuku-dictate.log`.
 pub fn file_path() -> Option<PathBuf> {
     let base = dirs::state_dir().or_else(dirs::data_local_dir)?;
-    Some(base.join("swaraq-lite").join("swaraq-lite.log"))
+    Some(base.join("vanuku-dictate").join("vanuku-dictate.log"))
 }
 
 fn open_file() -> Option<File> {
@@ -85,7 +85,7 @@ impl Log for Logger {
 }
 
 pub fn init() {
-    let level = std::env::var("SWARAQ_LOG")
+    let level = std::env::var("VANUKU_DICTATE_LOG")
         .ok()
         .and_then(|v| LevelFilter::from_str(&v).ok())
         .unwrap_or(LevelFilter::Info);

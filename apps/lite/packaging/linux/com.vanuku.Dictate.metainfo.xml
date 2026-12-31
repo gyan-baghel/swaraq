@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.vanuku.swaraq.Lite</id>
-  <name>Swaraq Lite</name>
+  <id>com.vanuku.Dictate</id>
+  <name>Vanuku Dictate</name>
   <summary>Offline dictation for Hindi, Marathi and Urdu</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
@@ -15,9 +15,9 @@
       checked against a fixed checksum.
     </p>
   </description>
-  <launchable type="desktop-id">com.vanuku.swaraq.Lite.desktop</launchable>
+  <launchable type="desktop-id">com.vanuku.Dictate.desktop</launchable>
   <provides>
-    <binary>swaraq-lite</binary>
+    <binary>vanuku-dictate</binary>
   </provides>
   <categories>
     <category>Utility</category>

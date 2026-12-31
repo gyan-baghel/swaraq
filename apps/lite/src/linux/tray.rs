@@ -70,7 +70,7 @@ impl Shared {
 
     fn icon(&self) -> &'static str {
         match self.status {
-            Status::Loading => "emblem-synchronizing-symbolic",
+            Status::Loading => "content-loading-symbolic",
             Status::Idle => "audio-input-microphone-symbolic",
             Status::Listening => "media-record-symbolic",
             Status::Working => "view-refresh-symbolic",
@@ -90,18 +90,18 @@ impl Item {
     }
     #[zbus(property)]
     fn id(&self) -> String {
-        "swaraq-lite".into()
+        "vanuku-dictate".into()
     }
     #[zbus(property)]
     fn title(&self) -> String {
-        "Swaraq Lite".into()
+        "Vanuku Dictate".into()
     }
     #[zbus(property)]
     fn status(&self) -> String {
         "Active".into()
     }
     #[zbus(property)]
-    fn window_id(&self) -> u32 {
+    fn window_id(&self) -> i32 {
         0
     }
     #[zbus(property)]
@@ -147,7 +147,7 @@ impl Item {
                 };
                 (s.icon().to_owned(), text)
             });
-        (icon, Vec::new(), "Swaraq Lite".into(), text)
+        (icon, Vec::new(), "Vanuku Dictate".into(), text)
     }
     #[zbus(property)]
     fn item_is_menu(&self) -> bool {
@@ -177,7 +177,7 @@ struct Menu {
 /// The shape of the menu: the top-level ids in order, each with the ids of its children.
 ///
 /// ```text
-/// Swaraq Lite · ready                  (header, greyed, with the status icon)
+/// Vanuku Dictate · ready                  (header, greyed, with the status icon)
 /// ──────────
 /// Language: Hindi          ▾           Hindi / Marathi / Urdu, as radio items
 /// Mode: Live               ▸           Standard / Live (experimental)
@@ -223,7 +223,7 @@ fn entries(shared: &Shared) -> Vec<(i32, HashMap<String, Value<'static>>)> {
             prop(vec![
                 (
                     "label",
-                    Value::from(format!("Swaraq Lite · {}", shared.status_text())),
+                    Value::from(format!("Vanuku Dictate · {}", shared.status_text())),
                 ),
                 ("enabled", Value::from(false)),
                 ("icon-name", Value::from(shared.icon())),
@@ -723,7 +723,7 @@ mod tests {
     #[test]
     fn the_rows_say_the_status_the_language_and_the_mode() {
         let list = entries(&shared(Decoding::Live));
-        assert_eq!(label_of(&list, HEADER_ID), "Swaraq Lite · ready");
+        assert_eq!(label_of(&list, HEADER_ID), "Vanuku Dictate · ready");
         assert_eq!(label_of(&list, LANGUAGE_MENU_ID), "Language: Hindi");
         assert_eq!(label_of(&list, MODE_MENU_ID), "Mode: Live");
         let list = entries(&shared(Decoding::OnRelease));

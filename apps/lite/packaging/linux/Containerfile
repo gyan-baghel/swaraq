@@ -3,8 +3,8 @@
 # Ubuntu 22.04 on purpose: the binary needs at least the glibc of the machine that built it, and 22.04
 # (glibc 2.35) is old enough to run on Debian 12, Ubuntu 22.04+, Fedora 36+ and anything newer.
 #
-#   podman build -t swaraq-lite-pkg -f packaging/linux/Containerfile packaging/linux
-#   podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out swaraq-lite-pkg \
+#   podman build -t vanuku-dictate-pkg -f packaging/linux/Containerfile packaging/linux
+#   podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out vanuku-dictate-pkg \
 #       sh -c 'cp -r /src /build && cd /build && packaging/linux/build.sh all && cp -r dist/. /out/'
 #
 # (The source is copied so the build never writes into your checkout.)

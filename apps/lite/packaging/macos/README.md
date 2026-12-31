@@ -1,4 +1,4 @@
-# Swaraq Lite on macOS
+# Vanuku Dictate on macOS
 
 **Status: written on Linux, never run on a Mac.** The code compiles for `aarch64-apple-darwin` and
 `x86_64-apple-darwin` (with the microphone and download layers replaced by stand-ins, because those
@@ -12,32 +12,32 @@ On a Mac with the Rust toolchain (1.89 or newer):
 ```sh
 cd apps/lite
 cargo build --release
-packaging/macos/build-app.sh            # writes target/Swaraq-Lite/Swaraq Lite.app
+packaging/macos/build-app.sh            # writes target/Vanuku-Dictate/Vanuku Dictate.app
 ```
 
 `build-app.sh` wraps the binary in a minimal app bundle (`Info.plist` with the microphone usage
 text and `LSUIElement`, so there is no Dock icon) and signs it **ad hoc** (`codesign --sign -`).
-You can also skip the bundle and run `target/release/swaraq-lite` from a terminal, but then macOS
+You can also skip the bundle and run `target/release/vanuku-dictate` from a terminal, but then macOS
 attaches the permissions below to the terminal application instead.
 
 ## First run
 
 ```sh
-swaraq-lite setup        # settings, language pack, login item, and the permission prompts
-swaraq-lite start        # or open the .app; `swaraq-lite stop` ends it
-swaraq-lite doctor       # what is granted and what is missing
+vanuku-dictate setup        # settings, language pack, login item, and the permission prompts
+vanuku-dictate start        # or open the .app; `vanuku-dictate stop` ends it
+vanuku-dictate doctor       # what is granted and what is missing
 ```
 
 Hold **Ctrl+Option+Space**, speak, let go. (`Alt` in the settings file means Option and `Win` means
 Command. The other defaults are `Ctrl+Option+Shift+Space` for terminals, `Ctrl+Option+Escape` to
 cancel and `Ctrl+Option+L` for the next language. Change them in the settings file,
-`~/Library/Application Support/swaraq-lite/config.toml`, which `swaraq-lite setup` creates.)
+`~/Library/Application Support/vanuku-dictate/config.toml`, which `vanuku-dictate setup` creates.)
 
 ## Permissions
 
 macOS asks for each one the first time it is needed, then lists the program in **System Settings >
 Privacy & Security**, where it must be ticked. A permission is tied to the program that asked, so
-when you run the bare binary from a terminal, tick the terminal; with the `.app`, tick Swaraq Lite.
+when you run the bare binary from a terminal, tick the terminal; with the `.app`, tick Vanuku Dictate.
 
 | Permission       | Why                                                                                                                                               |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ when you run the bare binary from a terminal, tick the terminal; with the `.app`
 | Accessibility    | Typing the text into the focused app, and keeping the shortcut's key from also reaching that app.                                                 |
 | Input Monitoring | Seeing the shortcut at all. Without Accessibility the app falls back to a watch-only event tap that needs this one; typing still needs the other. |
 
-A permission granted while Swaraq Lite is running may need it restarted before it takes effect.
+A permission granted while Vanuku Dictate is running may need it restarted before it takes effect.
 
 ## What is different from the other systems
 
@@ -59,7 +59,7 @@ A permission granted while Swaraq Lite is running may need it restarted before i
   switching input sources still happens, pick another `trigger` in the settings or turn the system
   shortcut off (Keyboard > Keyboard Shortcuts > Input Sources).
 - Notifications come from `osascript`, so macOS shows them as coming from "Script Editor".
-- Start at login is a LaunchAgent: `~/Library/LaunchAgents/com.vanuku.swaraq.Lite.plist`.
+- Start at login is a LaunchAgent: `~/Library/LaunchAgents/com.vanuku.Dictate.plist`.
 
 ## Giving it to someone else: Gatekeeper and notarization
 
@@ -69,7 +69,7 @@ macOS then refuses to open it ("cannot be opened because the developer cannot be
 ways round that, both the recipient's decision:
 
 - right-click the app and choose **Open** once; or
-- run `xattr -dr com.apple.quarantine "Swaraq Lite.app"` after unzipping.
+- run `xattr -dr com.apple.quarantine "Vanuku Dictate.app"` after unzipping.
 
 Building it yourself on your own Mac avoids all of this. Proper distribution would mean a Developer
 ID signature plus notarization (`xcrun notarytool`), which is not done and not scripted here.

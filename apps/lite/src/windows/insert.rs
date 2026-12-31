@@ -63,7 +63,7 @@ fn send(batch: &[INPUT]) -> Result<()> {
     let os = std::io::Error::last_os_error();
     Err(Error::Other(format!(
         "Windows accepted only {sent} of {} keystrokes ({os}). A window running as administrator \
-         ignores input from a normal program: run Swaraq Lite as administrator to type into it",
+         ignores input from a normal program: run Vanuku Dictate as administrator to type into it",
         batch.len()
     )))
 }

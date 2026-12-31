@@ -2,7 +2,7 @@
 //!
 //! macOS shows its own dialog the first time a program asks, and later only lists the program in
 //! System Settings > Privacy & Security, where the user ticks it. A permission is tied to the
-//! program that asked: when Swaraq Lite is started from a terminal, macOS may attribute it to the
+//! program that asked: when Vanuku Dictate is started from a terminal, macOS may attribute it to the
 //! terminal application instead, which is why the `.app` bundle in `packaging/macos` exists.
 
 use core_foundation::base::TCFType;

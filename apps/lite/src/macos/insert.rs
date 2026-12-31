@@ -46,7 +46,7 @@ impl Inserter for CgInserter {
         }
         if !permissions::accessibility_granted() {
             return Err(Error::Other(format!(
-                "macOS has not allowed Swaraq Lite to type: turn it on in {}",
+                "macOS has not allowed Vanuku Dictate to type: turn it on in {}",
                 permissions::SETTINGS_HINT
             )));
         }

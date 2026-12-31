@@ -27,7 +27,7 @@ use std::time::Duration;
 /// How long to wait for the user to answer a permission dialog.
 const DIALOG_WAIT: Duration = Duration::from_secs(300);
 
-const SAMPLE_TEXT: &str = "नमस्ते, यह स्वरक लाइट का परीक्षण है।";
+const SAMPLE_TEXT: &str = "नमस्ते, यह वनुकु डिक्टेट का परीक्षण है।";
 
 fn pack_of(config: &Config) -> Result<&'static Pack> {
     catalog::find(&config.pack).ok_or_else(|| Error::UnknownPack(config.pack.clone()))
@@ -66,9 +66,9 @@ pub fn run(overrides: Overrides<'_>) -> Result<()> {
             {
                 notify::show(
                     &conn,
-                    "Swaraq Lite needs a language pack",
+                    "Vanuku Dictate needs a language pack",
                     &format!(
-                        "Run `swaraq-lite models install {}` in a terminal.",
+                        "Run `vanuku-dictate models install {}` in a terminal.",
                         pack.id
                     ),
                 );
@@ -150,7 +150,7 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
     if config.pack != saved.pack {
         eprintln!(
             "     Your settings use `{}`. To use `{}` every time, set pack = \"{}\" in {}; \
-             `swaraq-lite run --pack {}` uses it just once.",
+             `vanuku-dictate run --pack {}` uses it just once.",
             saved.pack,
             pack.id,
             pack.id,
@@ -174,7 +174,7 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
         install_pack(&models_dir, pack)?;
     } else {
         return Err(Error::Other(
-            "a language pack is needed; run `swaraq-lite setup` again to download it".into(),
+            "a language pack is needed; run `vanuku-dictate setup` again to download it".into(),
         ));
     }
 
@@ -183,7 +183,11 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
 
     let autostart = match autostart_flag {
         Some(choice) => choice,
-        None => confirm("4/5 start Swaraq Lite when you log in?", true, assume_yes),
+        None => confirm(
+            "4/5 start Vanuku Dictate when you log in?",
+            true,
+            assume_yes,
+        ),
     };
     desktop::set_autostart(autostart)?;
     eprintln!(
@@ -210,7 +214,7 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
             eprintln!("  {label}: {trigger}");
         }
     }
-    eprintln!("Start it with `swaraq-lite run` (it starts by itself at login if you said yes).");
+    eprintln!("Start it with `vanuku-dictate run` (it starts by itself at login if you said yes).");
     eprintln!(
         "Hold the shortcut, speak, let go. Settings: {}",
         config_file.display()
@@ -218,34 +222,34 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
     Ok(())
 }
 
-/// `swaraq-lite autostart on|off`: start at login without running the whole setup again.
+/// `vanuku-dictate autostart on|off`: start at login without running the whole setup again.
 pub fn autostart(enabled: bool) -> Result<()> {
     desktop::install_entry()?;
     desktop::set_autostart(enabled)?;
     if enabled {
         eprintln!(
-            "Swaraq Lite will start when you log in ({}).",
+            "Vanuku Dictate will start when you log in ({}).",
             desktop::autostart_path()?.display()
         );
     } else {
-        eprintln!("Swaraq Lite will no longer start when you log in.");
+        eprintln!("Vanuku Dictate will no longer start when you log in.");
     }
     Ok(())
 }
 
-/// `swaraq-lite start`: run the daemon in the background. `options` are passed on to `run`.
+/// `vanuku-dictate start`: run the daemon in the background. `options` are passed on to `run`.
 pub fn start(options: &[String]) -> Result<()> {
     let pid = crate::instance::start_detached(options)?;
     eprintln!(
-        "Swaraq Lite is running in the background (process {pid}). `swaraq-lite stop` ends it."
+        "Vanuku Dictate is running in the background (process {pid}). `vanuku-dictate stop` ends it."
     );
     Ok(())
 }
 
-/// `swaraq-lite stop`: end the running daemon.
+/// `vanuku-dictate stop`: end the running daemon.
 pub fn stop() -> Result<()> {
     let pid = crate::instance::stop()?;
-    eprintln!("Stopped Swaraq Lite (process {pid}).");
+    eprintln!("Stopped Vanuku Dictate (process {pid}).");
     Ok(())
 }
 
@@ -342,7 +346,7 @@ pub fn doctor(pack: Option<&str>) -> Result<()> {
             if install::is_installed(&models_dir, pack) {
                 "installed"
             } else {
-                "missing: run `swaraq-lite models install` (or `swaraq-lite setup`)"
+                "missing: run `vanuku-dictate models install` (or `vanuku-dictate setup`)"
             }
         ),
     );
@@ -366,7 +370,7 @@ pub fn doctor(pack: Option<&str>) -> Result<()> {
             if desktop::entry_installed() {
                 ""
             } else {
-                "missing: run `swaraq-lite setup`"
+                "missing: run `vanuku-dictate setup`"
             }
         ),
     );

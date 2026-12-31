@@ -204,7 +204,7 @@ impl Typist {
     /// Set the clipboard to `text`, press the paste keys, and wait until the application has asked
     /// for it. Does not touch what was on the clipboard before.
     fn paste_once(&self, text: &str, delay: Duration, key: PasteKey) -> Result<()> {
-        let before = self.set_text(text)?;
+        let before = self.set_text(text).inspect_err(restart_if_session_ended)?;
         std::thread::sleep(delay);
         self.press_paste(key)?;
 
@@ -328,6 +328,22 @@ impl InsertStream for TypistStream<'_> {
             log::debug!("the clipboard changed during the dictation; leaving it");
         }
     }
+}
+
+/// The desktop can end our input session behind our back (seen once on GNOME: the compositor said
+/// the session no longer existed). Nothing can be pasted after that and no call brings it back, so
+/// start over. The input permission is remembered, so this needs no dialog. The text being pasted
+/// is lost; the next dictation works.
+fn restart_if_session_ended(error: &Error) {
+    if is_session_ended(error) {
+        log::error!("the desktop ended the input session; restarting");
+        let failed = crate::instance::restart();
+        log::error!("{failed}");
+    }
+}
+
+fn is_session_ended(error: &Error) -> bool {
+    error.to_string().contains("Invalid session")
 }
 
 /// Follow clipboard ownership. When someone else copies text, read it straight away, so it can be
@@ -521,7 +537,18 @@ pub fn token_file() -> Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::text_mime;
+    #[test]
+    fn a_session_the_desktop_ended_is_recognised_by_its_error() {
+        let ended = Error::Portal(
+            "setting the clipboard: org.freedesktop.DBus.Error.AccessDenied: Invalid session"
+                .into(),
+        );
+        assert!(is_session_ended(&ended));
+        let other = Error::Portal("the application did not ask for the text".into());
+        assert!(!is_session_ended(&other));
+    }
+
+    use super::{Error, is_session_ended, text_mime};
 
     fn offered(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| (*s).to_owned()).collect()

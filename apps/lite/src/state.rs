@@ -115,8 +115,10 @@ mod tests {
     use crate::asr::catalog;
 
     fn temp(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("swaraq-lite-state-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "vanuku-dictate-state-{}-{name}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("state.toml")
     }

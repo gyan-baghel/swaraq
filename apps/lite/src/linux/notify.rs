@@ -16,7 +16,7 @@ pub fn show(conn: &Connection, summary: &str, body: &str) {
         Some("org.freedesktop.Notifications"),
         "Notify",
         &(
-            "Swaraq Lite",
+            "Vanuku Dictate",
             0u32,
             "audio-input-microphone",
             summary,

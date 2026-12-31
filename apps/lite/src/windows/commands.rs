@@ -16,7 +16,7 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::time::Duration;
 use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
 
-const SAMPLE_TEXT: &str = "नमस्ते, यह स्वरक लाइट का परीक्षण है।";
+const SAMPLE_TEXT: &str = "नमस्ते, यह वनुकु डिक्टेट का परीक्षण है।";
 
 fn pack_of(config: &Config) -> Result<&'static Pack> {
     catalog::find(&config.pack).ok_or_else(|| Error::UnknownPack(config.pack.clone()))
@@ -128,7 +128,7 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
     if config.pack != saved.pack {
         eprintln!(
             "     Your settings use `{}`. To use `{}` every time, set pack = \"{}\" in {}; \
-             `swaraq-lite run --pack {}` uses it just once.",
+             `vanuku-dictate run --pack {}` uses it just once.",
             saved.pack,
             pack.id,
             pack.id,
@@ -152,13 +152,17 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
         install_pack(&models_dir, pack)?;
     } else {
         return Err(Error::Other(
-            "a language pack is needed; run `swaraq-lite setup` again to download it".into(),
+            "a language pack is needed; run `vanuku-dictate setup` again to download it".into(),
         ));
     }
 
     let autostart_now = match autostart_flag {
         Some(choice) => choice,
-        None => confirm("3/3 start Swaraq Lite when you log in?", true, assume_yes),
+        None => confirm(
+            "3/3 start Vanuku Dictate when you log in?",
+            true,
+            assume_yes,
+        ),
     };
     let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
     autostart::set(autostart_now, &exe)?;
@@ -179,7 +183,7 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
         }
     }
     eprintln!(
-        "Start it with `swaraq-lite run`. Settings: {}",
+        "Start it with `vanuku-dictate run`. Settings: {}",
         config_file.display()
     );
     Ok(())
@@ -201,7 +205,7 @@ pub fn insert_test(config: &Config, text: Option<&str>, seconds: u64) -> Result<
         false,
     )?;
     eprintln!(
-        "Typed. If nothing appeared and the window is running as administrator, run Swaraq Lite \
+        "Typed. If nothing appeared and the window is running as administrator, run Vanuku Dictate \
          as administrator too."
     );
     Ok(())
@@ -279,7 +283,7 @@ pub fn doctor(pack: Option<&str>) -> Result<()> {
             if installed {
                 "installed"
             } else {
-                "missing: run `swaraq-lite models install` (or `swaraq-lite setup`)"
+                "missing: run `vanuku-dictate models install` (or `vanuku-dictate setup`)"
             }
         ),
     );

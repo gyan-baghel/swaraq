@@ -1,12 +1,12 @@
 #!/bin/sh
-# Wrap the swaraq-lite binary in a minimal "Swaraq Lite.app" so macOS has something to attach the
+# Wrap the vanuku-dictate binary in a minimal "Vanuku Dictate.app" so macOS has something to attach the
 # Microphone, Accessibility and Input Monitoring permissions to, and so the app can be started from
 # Finder or at login.
 #
 #   packaging/macos/build-app.sh [BINARY] [OUTPUT_DIR]
 #
-#   BINARY      the release binary (default: target/release/swaraq-lite)
-#   OUTPUT_DIR  where "Swaraq Lite.app" is written (default: target/Swaraq-Lite)
+#   BINARY      the release binary (default: target/release/vanuku-dictate)
+#   OUTPUT_DIR  where "Vanuku Dictate.app" is written (default: target/Vanuku-Dictate)
 #
 # Run on a Mac. UNTESTED: this script has never been run on a Mac (it was written on Linux). It
 # ad-hoc signs the bundle (no Apple Developer account involved), so the result is NOT notarized:
@@ -14,9 +14,9 @@
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-binary=${1:-target/release/swaraq-lite}
-out=${2:-target/Swaraq-Lite}
-app="$out/Swaraq Lite.app"
+binary=${1:-target/release/vanuku-dictate}
+out=${2:-target/Vanuku-Dictate}
+app="$out/Vanuku Dictate.app"
 
 [ -x "$binary" ] || { echo "error: $binary not found or not executable (run cargo build --release first)" >&2; exit 1; }
 
@@ -26,7 +26,7 @@ version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$here/../../Cargo.toml" | head 
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
-cp "$binary" "$app/Contents/MacOS/swaraq-lite"
+cp "$binary" "$app/Contents/MacOS/vanuku-dictate"
 sed "s/@VERSION@/$version/g" "$here/Info.plist.in" > "$app/Contents/Info.plist"
 
 # Check the plist is well formed (plutil ships with macOS).
@@ -43,4 +43,4 @@ else
 fi
 
 echo "Built $app (version $version)"
-echo "Start it with:  open \"$app\"    (it runs 'swaraq-lite run' with no arguments)"
+echo "Start it with:  open \"$app\"    (it runs 'vanuku-dictate run' with no arguments)"

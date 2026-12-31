@@ -14,7 +14,7 @@ what=${1:-all}
 arch=$(uname -m)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 dist=dist
-bin=target/release/swaraq-lite
+bin=target/release/vanuku-dictate
 pkg=packaging/linux
 mkdir -p "$dist"
 
@@ -42,16 +42,16 @@ licences() {
 }
 
 tarball() {
-    local name=swaraq-lite-$version-linux-$arch
+    local name=vanuku-dictate-$version-linux-$arch
     local stage=$dist/$name
     rm -rf "$stage"
-    install -Dm755 "$bin" "$stage/bin/swaraq-lite"
-    install -Dm644 "$pkg/com.vanuku.swaraq.Lite.desktop" "$stage/share/applications/com.vanuku.swaraq.Lite.desktop"
-    install -Dm644 "$pkg/com.vanuku.swaraq.Lite.svg" "$stage/share/icons/hicolor/scalable/apps/com.vanuku.swaraq.Lite.svg"
-    install -Dm644 "$pkg/com.vanuku.swaraq.Lite.metainfo.xml" "$stage/share/metainfo/com.vanuku.swaraq.Lite.metainfo.xml"
-    install -Dm644 "$pkg/NOTICE.txt" "$stage/share/doc/swaraq-lite/NOTICE.txt"
-    install -Dm644 vendor/tinyasr/LICENSE "$stage/share/doc/swaraq-lite/LICENSE.tinyasr"
-    install -Dm644 "$dist/THIRD-PARTY-LICENSES.txt" "$stage/share/doc/swaraq-lite/THIRD-PARTY-LICENSES.txt"
+    install -Dm755 "$bin" "$stage/bin/vanuku-dictate"
+    install -Dm644 "$pkg/com.vanuku.Dictate.desktop" "$stage/share/applications/com.vanuku.Dictate.desktop"
+    install -Dm644 "$pkg/com.vanuku.Dictate.svg" "$stage/share/icons/hicolor/scalable/apps/com.vanuku.Dictate.svg"
+    install -Dm644 "$pkg/com.vanuku.Dictate.metainfo.xml" "$stage/share/metainfo/com.vanuku.Dictate.metainfo.xml"
+    install -Dm644 "$pkg/NOTICE.txt" "$stage/share/doc/vanuku-dictate/NOTICE.txt"
+    install -Dm644 vendor/tinyasr/LICENSE "$stage/share/doc/vanuku-dictate/LICENSE.tinyasr"
+    install -Dm644 "$dist/THIRD-PARTY-LICENSES.txt" "$stage/share/doc/vanuku-dictate/THIRD-PARTY-LICENSES.txt"
     install -Dm755 "$pkg/tarball/install.sh" "$stage/install.sh"
     install -Dm755 "$pkg/tarball/uninstall.sh" "$stage/uninstall.sh"
     install -Dm644 "$pkg/tarball/README.txt" "$stage/README.txt"
@@ -70,21 +70,21 @@ rpm() {
 }
 
 appimage() {
-    local appdir=$dist/Swaraq_Lite.AppDir
+    local appdir=$dist/Vanuku_Dictate.AppDir
     local tool=$dist/.appimagetool
-    local out=$dist/Swaraq_Lite-$version-$arch.AppImage
+    local out=$dist/Vanuku_Dictate-$version-$arch.AppImage
     [ "$arch" = x86_64 ] || { echo "appimage: only x86_64 is scripted" >&2; return 1; }
     rm -rf "$appdir"
-    install -Dm755 "$bin" "$appdir/usr/bin/swaraq-lite"
+    install -Dm755 "$bin" "$appdir/usr/bin/vanuku-dictate"
     install -Dm755 "$pkg/appimage/AppRun" "$appdir/AppRun"
-    install -Dm644 "$pkg/com.vanuku.swaraq.Lite.desktop" "$appdir/com.vanuku.swaraq.Lite.desktop"
-    install -Dm644 "$pkg/com.vanuku.swaraq.Lite.svg" "$appdir/com.vanuku.swaraq.Lite.svg"
-    install -Dm644 "$pkg/com.vanuku.swaraq.Lite.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/com.vanuku.swaraq.Lite.svg"
-    install -Dm644 "$pkg/com.vanuku.swaraq.Lite.metainfo.xml" "$appdir/usr/share/metainfo/com.vanuku.swaraq.Lite.metainfo.xml"
-    install -Dm644 "$pkg/NOTICE.txt" "$appdir/usr/share/doc/swaraq-lite/NOTICE.txt"
-    install -Dm644 vendor/tinyasr/LICENSE "$appdir/usr/share/doc/swaraq-lite/LICENSE.tinyasr"
-    install -Dm644 "$dist/THIRD-PARTY-LICENSES.txt" "$appdir/usr/share/doc/swaraq-lite/THIRD-PARTY-LICENSES.txt"
-    ln -sf com.vanuku.swaraq.Lite.svg "$appdir/.DirIcon"
+    install -Dm644 "$pkg/com.vanuku.Dictate.desktop" "$appdir/com.vanuku.Dictate.desktop"
+    install -Dm644 "$pkg/com.vanuku.Dictate.svg" "$appdir/com.vanuku.Dictate.svg"
+    install -Dm644 "$pkg/com.vanuku.Dictate.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/com.vanuku.Dictate.svg"
+    install -Dm644 "$pkg/com.vanuku.Dictate.metainfo.xml" "$appdir/usr/share/metainfo/com.vanuku.Dictate.metainfo.xml"
+    install -Dm644 "$pkg/NOTICE.txt" "$appdir/usr/share/doc/vanuku-dictate/NOTICE.txt"
+    install -Dm644 vendor/tinyasr/LICENSE "$appdir/usr/share/doc/vanuku-dictate/LICENSE.tinyasr"
+    install -Dm644 "$dist/THIRD-PARTY-LICENSES.txt" "$appdir/usr/share/doc/vanuku-dictate/THIRD-PARTY-LICENSES.txt"
+    ln -sf com.vanuku.Dictate.svg "$appdir/.DirIcon"
 
     if [ ! -x "$tool" ]; then
         curl -fsSL "$APPIMAGETOOL_URL" -o "$tool"

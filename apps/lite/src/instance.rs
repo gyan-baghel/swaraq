@@ -20,7 +20,7 @@ fn lock_path() -> PathBuf {
         .map(PathBuf::from)
         .or_else(dirs::cache_dir)
         .unwrap_or_else(std::env::temp_dir)
-        .join("swaraq-lite.lock")
+        .join("vanuku-dictate.lock")
 }
 
 fn open() -> Result<File> {
@@ -63,7 +63,7 @@ pub fn acquire() -> Result<Guard> {
         Err(TryLockError::WouldBlock) => {
             let who = pid_in(&mut file).map_or(String::new(), |p| format!(" (process {p})"));
             Err(Error::Other(format!(
-                "Swaraq Lite is already running{who}; `swaraq-lite stop` ends it"
+                "Vanuku Dictate is already running{who}; `vanuku-dictate stop` ends it"
             )))
         }
         Err(TryLockError::Error(e)) => Err(Error::io("locking the single-instance file", e)),
@@ -92,7 +92,7 @@ pub fn start_detached(options: &[String]) -> Result<u32> {
 
     if let Some(pid) = running_pid() {
         return Err(Error::Other(format!(
-            "Swaraq Lite is already running (process {pid})"
+            "Vanuku Dictate is already running (process {pid})"
         )));
     }
     let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
@@ -113,20 +113,40 @@ pub fn start_detached(options: &[String]) -> Result<u32> {
         }
         if let Ok(Some(status)) = child.try_wait() {
             return Err(Error::Other(format!(
-                "the daemon stopped right away ({status}); see the log file shown by `swaraq-lite doctor`"
+                "the daemon stopped right away ({status}); see the log file shown by `vanuku-dictate doctor`"
             )));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
     Err(Error::Other(
-        "the daemon did not start within 5 s; see the log file shown by `swaraq-lite doctor`"
+        "the daemon did not start within 5 s; see the log file shown by `vanuku-dictate doctor`"
             .into(),
     ))
 }
 
+/// Replace this process with a fresh copy of itself: the same arguments, the same process id, the
+/// same log. Returns only if that failed.
+///
+/// A binary replaced on disk since this one started shows up as `... (deleted)`; the copy that
+/// replaced it is the one to run.
+pub fn restart() -> Error {
+    use std::os::unix::process::CommandExt;
+
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => return Error::io("finding this program", e),
+    };
+    let exe = exe.to_string_lossy();
+    let exe = exe.strip_suffix(" (deleted)").unwrap_or(&exe);
+    let failed = std::process::Command::new(exe)
+        .args(std::env::args_os().skip(1))
+        .exec();
+    Error::io("restarting the daemon", failed)
+}
+
 /// Ask the running daemon to end.
 pub fn stop() -> Result<u32> {
-    let pid = running_pid().ok_or_else(|| Error::Other("Swaraq Lite is not running".into()))?;
+    let pid = running_pid().ok_or_else(|| Error::Other("Vanuku Dictate is not running".into()))?;
     let status = std::process::Command::new("kill")
         .arg(pid.to_string())
         .status()
@@ -145,7 +165,7 @@ mod tests {
     #[test]
     fn a_second_instance_is_refused_while_the_first_lives() {
         // A private runtime directory, so this never touches a real daemon.
-        let dir = std::env::temp_dir().join(format!("swaraq-lite-lock-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("vanuku-dictate-lock-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // SAFETY: only this test changes the variable, and no other test reads it.
         unsafe { std::env::set_var("XDG_RUNTIME_DIR", &dir) };

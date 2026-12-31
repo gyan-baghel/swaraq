@@ -13,7 +13,7 @@ rests on reading code instead of running it, the plan says so. Background and th
 
 | Phase | State                                                                                                                                                       |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0     | **Done and measured.** `swaraq-lite transcribe FILE --live [--realtime] [--low-cpu]`                                                                        |
+| 0     | **Done and measured.** `vanuku-dictate transcribe FILE --live [--realtime] [--low-cpu]`                                                                     |
 | 1     | **Done.** `resample::Stream`, tested against `to_16k` for 44.1 and 48 kHz and odd block sizes                                                               |
 | 2     | **Done.** `Capture::drain()`; audio taken still counts against `max_seconds`                                                                                |
 | 3     | **Done.** `src/live.rs` (rules, tested with scripted fakes) and the daemon wiring; `decoding` and `partial_text`                                            |
@@ -241,7 +241,7 @@ release if the owner prefers; per-sentence insertion is the part with irreversib
 ## 8. Decisions needed from the owner
 
 1. **Scope:** partial display only, or partial display plus per-sentence insertion?
-2. **Where to show partial text on GNOME** if the tooltip does not work: a replacing notification
+2. **Where to show partial text on GNOME.** The tooltip does not work (the extension's source never reads one): a replacing notification
    (subject to the history test), or nothing on GNOME?
 3. **Default:** keep `on-release` as the default permanently, or switch to `live` once it has been used
    for a while?

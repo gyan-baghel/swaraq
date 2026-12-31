@@ -1,9 +1,9 @@
 #!/bin/sh
-# Starts Swaraq Lite from inside the AppImage.
+# Starts Vanuku Dictate from inside the AppImage.
 here=$(dirname "$(readlink -f "$0")")
 # Double-clicked from a file manager (no arguments and no terminal): start the daemon. From a
 # terminal with no arguments, show the help like the plain binary does.
 if [ $# -eq 0 ] && [ ! -t 1 ]; then
     set -- run
 fi
-exec "$here/usr/bin/swaraq-lite" "$@"
+exec "$here/usr/bin/vanuku-dictate" "$@"

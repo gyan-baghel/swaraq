@@ -43,9 +43,9 @@ use std::sync::Arc;
 use std::sync::mpsc;
 
 /// The identifier of the login item and of the app bundle.
-pub const APP_ID: &str = "com.vanuku.swaraq.Lite";
+pub const APP_ID: &str = "com.vanuku.Dictate";
 
-/// Whether this program was started from inside an app bundle (`Swaraq Lite.app/Contents/MacOS/`),
+/// Whether this program was started from inside an app bundle (`Vanuku Dictate.app/Contents/MacOS/`),
 /// which is how a double click or the login item starts it: with no arguments, meaning `run`.
 pub fn in_app_bundle() -> bool {
     std::env::current_exe().is_ok_and(|exe| {

@@ -1,4 +1,4 @@
-# Swaraq Lite
+# Vanuku Dictate
 
 _A very small, native, private dictation tool. Hold a key, speak, release — the words appear where your cursor is._
 
@@ -9,14 +9,13 @@ _A very small, native, private dictation tool. Hold a key, speak, release — th
 > against a stand-in tray host, because plain GNOME shows no tray. See [Try it](#try-it),
 > [Known limits](#known-limits), [Windows](#windows-compiles-never-run) and
 > [macOS](#macos-compiles-never-run).
-> [Architecture.md](docs/Architecture.md) describes the whole design and the milestones. "Swaraq Lite"
-> is a working name.
+> [Architecture.md](docs/Architecture.md) describes the whole design and the milestones.
 
 ## What this is
 
-Swaraq Lite is the app in this repository. It was built beside a larger Tauri desktop app
+Vanuku Dictate is the app in this repository. It was built beside a larger Tauri desktop app
 (`apps/desktop`, with Nemotron, Parakeet and SraVaani models, English, and a settings window), which
-has since been removed from the tree; it stays in the git history. Lite does the same core job, on-device dictation
+has since been removed from the tree; it stays in the git history. It does the same core job, on-device dictation
 into any window, with one deliberate constraint:
 
 **It uses [TinyASR](https://github.com/dkaraush/tinyasr) as its only speech engine, and is a single
@@ -137,8 +136,8 @@ SHA-256 taken from it. The first five are the ones most people want:
 | `en-fa`       | English, Persian                       | 30.6 MiB |
 | `en-km`       | English, Khmer                         | 30.6 MiB |
 
-`swaraq-lite models` lists every pack with its size, languages and whether it is installed. To use
-one, run `swaraq-lite setup --pack en-es-it-pt`, or `swaraq-lite run --pack en-es-it-pt` for one run,
+`vanuku-dictate models` lists every pack with its size, languages and whether it is installed. To use
+one, run `vanuku-dictate setup --pack en-es-it-pt`, or `vanuku-dictate run --pack en-es-it-pt` for one run,
 or set `pack = "en-es-it-pt"` in the config file (the command line wins over the file). Only one
 pack is loaded at a time; a pack holds several languages, and the language key and tray switch
 between them without reloading.
@@ -168,7 +167,7 @@ available here), but nobody has run either. Treat them as untested code, not as 
 
 ## Licensing
 
-- **Swaraq Lite** is MIT, like the rest of the repository.
+- **Vanuku Dictate** is MIT, like the rest of the repository.
 - **TinyASR code and models** are Apache-2.0 from upstream commit `ded454f` (2026-12-29) onward; we
   vendor `c2e03f2`, which is after it. Apache-2.0 requires keeping the licence text with the source;
   the vendored copy does that.
@@ -222,8 +221,8 @@ Needs Rust 1.89 or newer, plus the ALSA development files (`alsa-lib-devel` on F
 
 ```sh
 cargo build --release
-./target/release/swaraq-lite setup      # one-time: model, desktop entry, permissions
-./target/release/swaraq-lite run        # start the dictation daemon
+./target/release/vanuku-dictate setup      # one-time: model, desktop entry, permissions
+./target/release/vanuku-dictate run        # start the dictation daemon
 ```
 
 `setup` asks before each step and shows what it does: it writes a config file, downloads the Hindi,
@@ -255,58 +254,58 @@ running. Without one, everything else works the same.
 Other commands:
 
 ```sh
-swaraq-lite doctor                          # checks the session, permissions, microphone, key repeat
-swaraq-lite insert-test                     # pastes a sample Hindi sentence after a countdown
-swaraq-lite run --language mr               # Marathi for this run only (hi, mr, ur)
-swaraq-lite run --pack en-es-it-pt          # another language pack for this run only
-swaraq-lite models                          # every pack: size, languages, installed or not
-swaraq-lite models list | install | remove
-swaraq-lite transcribe clip.wav [--language mr]
-swaraq-lite transcribe clip.wav --live --realtime   # what live mode recognises, sentence by sentence
-swaraq-lite bench clip.wav                  # load time, real-time factor, peak memory
-swaraq-lite devices                         # list microphones
-swaraq-lite record --save last.wav          # speak, press Enter, read the text
+vanuku-dictate doctor                          # checks the session, permissions, microphone, key repeat
+vanuku-dictate insert-test                     # pastes a sample Hindi sentence after a countdown
+vanuku-dictate run --language mr               # Marathi for this run only (hi, mr, ur)
+vanuku-dictate run --pack en-es-it-pt          # another language pack for this run only
+vanuku-dictate models                          # every pack: size, languages, installed or not
+vanuku-dictate models list | install | remove
+vanuku-dictate transcribe clip.wav [--language mr]
+vanuku-dictate transcribe clip.wav --live --realtime   # what live mode recognises, sentence by sentence
+vanuku-dictate bench clip.wav                  # load time, real-time factor, peak memory
+vanuku-dictate devices                         # list microphones
+vanuku-dictate record --save last.wav          # speak, press Enter, read the text
 ```
 
 ### Running it without a terminal
 
 You do not need a terminal after `setup`:
 
-- **Start it from the app menu:** `setup` installs a "Swaraq Lite" entry, so press Super and type
-  "Swaraq". Launching it again while it runs does nothing (it says it is already running).
-- **Start it from a terminal and keep the terminal free:** `swaraq-lite start` runs the daemon in the
+- **Start it from the app menu:** `setup` installs a "Vanuku Dictate" entry, so press Super and type
+  "Vanuku Dictate". Launching it again while it runs does nothing (it says it is already running).
+- **Start it from a terminal and keep the terminal free:** `vanuku-dictate start` runs the daemon in the
   background and returns at once. Closing the window or pressing Ctrl+C afterwards does not stop it.
-  (`swaraq-lite run` is the foreground version: it keeps the terminal and prints the log, which is
+  (`vanuku-dictate run` is the foreground version: it keeps the terminal and prints the log, which is
   useful when something is wrong.)
-- **Start it at login:** `swaraq-lite autostart on` (and `off` to undo). `setup --autostart` does the
+- **Start it at login:** `vanuku-dictate autostart on` (and `off` to undo). `setup --autostart` does the
   same.
-- **Stop it:** choose Quit from the tray menu, or run `swaraq-lite stop`.
-- **Logs:** with no terminal they go to `~/.local/state/swaraq-lite/swaraq-lite.log` (restarted when
-  it passes 1 MiB). In a terminal they print there; set `SWARAQ_LOG=debug` to see the recognised text
+- **Stop it:** choose Quit from the tray menu, or run `vanuku-dictate stop`.
+- **Logs:** with no terminal they go to `~/.local/state/vanuku-dictate/vanuku-dictate.log` (restarted when
+  it passes 1 MiB). In a terminal they print there; set `VANUKU_DICTATE_LOG=debug` to see the recognised text
   (it is never logged at the default level). `doctor` shows whether it is running and where the log is.
 
 ### Settings
 
-`~/.config/swaraq-lite/config.toml` (override with `SWARAQ_LITE_CONFIG`) is written by `setup` with
+`~/.config/vanuku-dictate/config.toml` (override with `VANUKU_DICTATE_CONFIG`) is written by `setup` with
 every option commented:
 
-| Option              | Default                | Meaning                                                                         |
-| ------------------- | ---------------------- | ------------------------------------------------------------------------------- |
-| `pack`              | `hi-mr-ur`             | Which model pack to use (`swaraq-lite models` lists them); `--pack` overrides   |
-| `language`          | the pack's first       | A language code from the pack, such as `hi`, `mr`, `ur` or `en`                 |
-| `trigger`           | `CTRL+ALT+space`       | Suggested shortcut; the desktop may keep another one you approved               |
-| `paste`             | `ctrl+v`               | Use `ctrl+shift+v` for terminals                                                |
-| `min_hold_ms`       | `300`                  | Holds shorter than this are treated as accidental taps and discarded            |
-| `max_seconds`       | `120`                  | Longest single dictation                                                        |
-| `terminal_trigger`  | `CTRL+ALT+SHIFT+space` | Second shortcut that pastes with Ctrl+Shift+V, for terminals; `""` turns it off |
-| `restore_clipboard` | `true`                 | Put the previous clipboard text back after pasting                              |
-| `cancel_trigger`    | `CTRL+ALT+Escape`      | Cancels the dictation in progress; `""` turns it off                            |
-| `language_trigger`  | `CTRL+ALT+L`           | Switches to the next language; `""` turns it off                                |
-| `tray`              | `true`                 | Publish the status icon, where the desktop has a tray                           |
-| `paste_delay_ms`    | `100`                  | Wait between setting the clipboard and pressing Ctrl+V                          |
-| `notifications`     | `true`                 | Desktop notifications for errors and a missing model                            |
-| `decoding`          | `on-release`           | `live` (experimental) recognises while you speak; the tray menu overrides it    |
-| `partial_text`      | `true`                 | With `live`, show the words not final yet (the tray tooltip on Linux)           |
+| Option              | Default                | Meaning                                                                          |
+| ------------------- | ---------------------- | -------------------------------------------------------------------------------- |
+| `pack`              | `hi-mr-ur`             | Which model pack to use (`vanuku-dictate models` lists them); `--pack` overrides |
+| `language`          | the pack's first       | A language code from the pack, such as `hi`, `mr`, `ur` or `en`                  |
+| `trigger`           | `CTRL+ALT+space`       | Suggested shortcut; the desktop may keep another one you approved                |
+| `paste`             | `ctrl+v`               | Use `ctrl+shift+v` for terminals                                                 |
+| `min_hold_ms`       | `300`                  | Holds shorter than this are treated as accidental taps and discarded             |
+| `max_seconds`       | `120`                  | Longest single dictation                                                         |
+| `terminal_trigger`  | `CTRL+ALT+SHIFT+space` | Second shortcut that pastes with Ctrl+Shift+V, for terminals; `""` turns it off  |
+| `restore_clipboard` | `true`                 | Put the previous clipboard text back after pasting                               |
+| `cancel_trigger`    | `CTRL+ALT+Escape`      | Cancels the dictation in progress; `""` turns it off                             |
+| `language_trigger`  | `CTRL+ALT+L`           | Switches to the next language; `""` turns it off                                 |
+| `tray`              | `true`                 | Publish the status icon, where the desktop has a tray                            |
+| `paste_delay_ms`    | `100`                  | Wait between setting the clipboard and pressing Ctrl+V                           |
+| `notifications`     | `true`                 | Desktop notifications for errors and a missing model                             |
+| `decoding`          | `on-release`           | `live` (experimental) recognises while you speak; the tray menu overrides it     |
+| `partial_text`      | `true`                 | With `live`, words not final yet in the tray tooltip (GNOME draws none)          |
 
 ### Known limits
 
@@ -328,28 +327,29 @@ every option commented:
   shortcut that contains Ctrl or Alt makes GNOME think those keys were released, which ended the hold
   in the middle of a sentence when per-sentence insertion was tried. Changing language during a live
   dictation takes effect on the next one. Where the not-final words are shown is limited: Linux uses
-  the tray tooltip (whether GNOME draws it is untested), Windows and macOS show nothing yet.
+  the tray tooltip, which GNOME does not draw (its AppIndicator extension never reads one), so
+  nothing shows there; Windows and macOS show nothing yet.
 - **Packs other than `hi-mr-ur` are lightly tested** (see [Languages](#languages)).
 
-Models go in `~/.local/share/swaraq-lite` (or the platform's equivalent); set `SWARAQ_LITE_DATA` to
+Models go in `~/.local/share/vanuku-dictate` (or the platform's equivalent); set `VANUKU_DICTATE_DATA` to
 put them elsewhere. The binary links `libasound.so.2` at run time, which every desktop distribution
 ships. TinyASR itself has no runtime dependencies.
 
-### Sharing Swaraq Lite
+### Sharing Vanuku Dictate
 
 `packaging/linux/` builds five kinds of file; see [its README](packaging/linux/README.md) for how.
 **All of them were built and installed in containers, none has been tried on a real desktop**, and the
 release workflow that would publish them has never run on GitHub.
 
-| Option                 | What the other person does                                               | Built and tested here                                                                 |
-| ---------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| **Tarball**            | Unpack, run `./install.sh` (per user, no sudo), then `swaraq-lite setup` | Installed and removed on Debian 12                                                    |
-| **`.deb`**             | `sudo apt install ./swaraq-lite_*.deb`                                   | Installed and removed on Debian 12                                                    |
-| **`.rpm`**             | `sudo dnf install ./swaraq-lite-*.rpm`                                   | Installed and removed on Fedora 44                                                    |
-| **AppImage**           | Make it executable and run it                                            | Ran with `--appimage-extract-and-run`; FUSE mount not tried                           |
-| **Flatpak**            | `flatpak install` the `.flatpak` file                                    | Built with `flatpak-builder`; ran `--version` and `doctor` only, no shortcut or paste |
-| **Source**             | Install Rust 1.89 and ALSA headers, `cargo build --release`              | The normal development path                                                           |
-| **Windows**, **macOS** | A `.zip` (Windows, in the release workflow) or `build-app.sh` (macOS)    | Neither has been run                                                                  |
+| Option                 | What the other person does                                                  | Built and tested here                                                                 |
+| ---------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **Tarball**            | Unpack, run `./install.sh` (per user, no sudo), then `vanuku-dictate setup` | Installed and removed on Debian 12                                                    |
+| **`.deb`**             | `sudo apt install ./vanuku-dictate_*.deb`                                   | Installed and removed on Debian 12                                                    |
+| **`.rpm`**             | `sudo dnf install ./vanuku-dictate-*.rpm`                                   | Installed and removed on Fedora 44                                                    |
+| **AppImage**           | Make it executable and run it                                               | Ran with `--appimage-extract-and-run`; FUSE mount not tried                           |
+| **Flatpak**            | `flatpak install` the `.flatpak` file                                       | Built with `flatpak-builder`; ran `--version` and `doctor` only, no shortcut or paste |
+| **Source**             | Install Rust 1.89 and ALSA headers, `cargo build --release`                 | The normal development path                                                           |
+| **Windows**, **macOS** | A `.zip` (Windows, in the release workflow) or `build-app.sh` (macOS)       | Neither has been run                                                                  |
 
 The Linux binary is built on Ubuntu 22.04 and needs **glibc 2.34 or newer** and `libasound.so.2`.
 Each package ships `NOTICE.txt` (TinyASR, Silero VAD and the training-data credit) and the licence
@@ -371,10 +371,10 @@ registry autostart, and microphone capture.
 
 How it differs: shortcuts use a low-level keyboard hook, which reports releases reliably (no
 watchdog); text is typed as Unicode keystrokes, so the clipboard is not touched and `paste` and
-`restore_clipboard` do not apply. Typing into an administrator window fails unless Swaraq Lite is
-also run as administrator. The config is `%APPDATA%\swaraq-lite\config.toml`, and `setup --autostart`
+`restore_clipboard` do not apply. Typing into an administrator window fails unless Vanuku Dictate is
+also run as administrator. The config is `%APPDATA%\vanuku-dictate\config.toml`, and `setup --autostart`
 adds a `Run` registry value. To try it, build with `cargo build --release` on Windows, or
-cross-compile with `--target x86_64-pc-windows-gnu`, then run `swaraq-lite setup` and `swaraq-lite
+cross-compile with `--target x86_64-pc-windows-gnu`, then run `vanuku-dictate setup` and `vanuku-dictate
 doctor`. Please report what breaks.
 
 ### macOS (compiles, never run)

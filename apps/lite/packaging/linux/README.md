@@ -1,15 +1,15 @@
 # Linux packaging
 
-Everything that turns the `swaraq-lite` binary into something a person can install. Nothing in here
+Everything that turns the `vanuku-dictate` binary into something a person can install. Nothing in here
 changes how the program is built; `cargo build --release` still works on its own.
 
-| Artifact                              | What it is                                                  | Built by                            |
-| ------------------------------------- | ----------------------------------------------------------- | ----------------------------------- |
-| `swaraq-lite-<v>-linux-<arch>.tar.gz` | binary + `install.sh` / `uninstall.sh`, per-user by default | `build.sh tarball`                  |
-| `swaraq-lite_<v>-1_<arch>.deb`        | Debian, Ubuntu and relatives                                | `build.sh deb` (cargo-deb)          |
-| `swaraq-lite-<v>-1.<arch>.rpm`        | Fedora, openSUSE and relatives                              | `build.sh rpm` (cargo-generate-rpm) |
-| `Swaraq_Lite-<v>-<arch>.AppImage`     | one file, no install                                        | `build.sh appimage`                 |
-| `swaraq-lite-<v>.flatpak`             | sandboxed install                                           | `flatpak/build.sh`                  |
+| Artifact                                 | What it is                                                  | Built by                            |
+| ---------------------------------------- | ----------------------------------------------------------- | ----------------------------------- |
+| `vanuku-dictate-<v>-linux-<arch>.tar.gz` | binary + `install.sh` / `uninstall.sh`, per-user by default | `build.sh tarball`                  |
+| `vanuku-dictate_<v>-1_<arch>.deb`        | Debian, Ubuntu and relatives                                | `build.sh deb` (cargo-deb)          |
+| `vanuku-dictate-<v>-1.<arch>.rpm`        | Fedora, openSUSE and relatives                              | `build.sh rpm` (cargo-generate-rpm) |
+| `Vanuku_Dictate-<v>-<arch>.AppImage`     | one file, no install                                        | `build.sh appimage`                 |
+| `vanuku-dictate-<v>.flatpak`             | sandboxed install                                           | `flatpak/build.sh`                  |
 
 Only x86_64 is scripted. The release workflow is `.github/workflows/release.yml` (see "Status").
 
@@ -20,12 +20,12 @@ The binary needs at least the glibc of the machine that builds it, so build on a
 
 ```sh
 cd apps/lite
-podman build -t swaraq-lite-pkg -f packaging/linux/Containerfile packaging/linux
-podman run -d --name swaraq-pkg-build swaraq-lite-pkg sleep infinity
-podman cp . swaraq-pkg-build:/build
-podman exec -w /build swaraq-pkg-build packaging/linux/build.sh all
-podman cp swaraq-pkg-build:/build/dist ./dist
-podman rm -f swaraq-pkg-build
+podman build -t vanuku-dictate-pkg -f packaging/linux/Containerfile packaging/linux
+podman run -d --name vanuku-pkg-build vanuku-dictate-pkg sleep infinity
+podman cp . vanuku-pkg-build:/build
+podman exec -w /build vanuku-pkg-build packaging/linux/build.sh all
+podman cp vanuku-pkg-build:/build/dist ./dist
+podman rm -f vanuku-pkg-build
 ```
 
 Or directly on a machine that has `cargo`, ALSA headers (`libasound2-dev` / `alsa-lib-devel`),
@@ -54,7 +54,7 @@ run.
   PulseAudio. It needs the host's `libasound.so.2`. The desktop entry and start-at-login entry
   written by `setup` point at the `.AppImage` file (`$APPIMAGE`), not the temporary mount. Double
   clicking it (no terminal) starts the daemon.
-- **Flatpak:** `swaraq-lite` detects the sandbox (`/.flatpak-info`) and skips the host-only portal
+- **Flatpak:** `vanuku-dictate` detects the sandbox (`/.flatpak-info`) and skips the host-only portal
   `Register` call; start at login goes through the Background portal.
 
 ## Status: what has been checked
@@ -76,7 +76,7 @@ packaging pass:
 
 ## Flatpak notes
 
-`flatpak/com.vanuku.swaraq.Lite.yml` builds from this folder with the crate list in
+`flatpak/com.vanuku.Dictate.yml` builds from this folder with the crate list in
 `flatpak/cargo-sources.json`. That file is generated from `Cargo.lock`; run
 `flatpak/generate-sources.sh` again whenever the lock changes (it pins `flatpak-cargo-generator` by
 commit). The sandbox permissions are written from the documentation and have not been confirmed on a

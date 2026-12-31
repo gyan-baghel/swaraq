@@ -7,7 +7,7 @@ import sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 libs = sorted(data.get("third_party_libraries", []), key=lambda l: (l["package_name"], l["package_version"]))
 
-print("Third-party Rust libraries linked into swaraq-lite")
+print("Third-party Rust libraries linked into vanuku-dictate")
 print("=" * 50)
 print()
 print("The licence text of every library follows the list. Texts that are identical are printed once.")

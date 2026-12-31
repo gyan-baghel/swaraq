@@ -141,7 +141,7 @@ pub fn install(bindings: Vec<(Hotkey, Trigger)>, events: Sender<Event>) -> Resul
     match ready_rx.recv_timeout(Duration::from_secs(5)) {
         Ok(Ok(mode)) => Ok(mode),
         Ok(Err(e)) => Err(Error::Other(format!(
-            "{e}. Allow Swaraq Lite in {}",
+            "{e}. Allow Vanuku Dictate in {}",
             super::permissions::SETTINGS_HINT
         ))),
         Err(_) => Err(Error::Other(

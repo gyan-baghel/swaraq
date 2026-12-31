@@ -450,7 +450,7 @@ mod tests {
 
     #[test]
     fn text_is_cut_into_small_pieces_without_splitting_a_surrogate_pair() {
-        let text = "नमस्ते, यह स्वरक लाइट का परीक्षण है।";
+        let text = "नमस्ते, यह वनुकु डिक्टेट का परीक्षण है।";
         let strokes = units(text);
         let all = pieces(&strokes, MAX_UNITS);
         assert!(all.len() > 1);
@@ -496,8 +496,8 @@ mod tests {
 
     #[test]
     fn the_launch_agent_is_valid_xml_with_the_path_escaped() {
-        let plist = launch_agent_plist("com.vanuku.swaraq.Lite", &PathBuf::from("/Apps/A&B <x>/s"));
-        assert!(plist.contains("<string>com.vanuku.swaraq.Lite</string>"));
+        let plist = launch_agent_plist("com.vanuku.Dictate", &PathBuf::from("/Apps/A&B <x>/s"));
+        assert!(plist.contains("<string>com.vanuku.Dictate</string>"));
         assert!(plist.contains("<string>/Apps/A&amp;B &lt;x&gt;/s</string>"));
         assert!(plist.contains("<string>run</string>"));
         assert!(plist.contains("<key>RunAtLoad</key>\n    <true/>"));
@@ -505,10 +505,10 @@ mod tests {
 
     #[test]
     fn notifications_cannot_break_out_of_the_script_string() {
-        let script = notification_script("Swaraq \"Lite\"", "line one\nback\\slash");
+        let script = notification_script("Vanuku \"Dictate\"", "line one\nback\\slash");
         assert_eq!(
             script,
-            "display notification \"line one back\\\\slash\" with title \"Swaraq \\\"Lite\\\"\""
+            "display notification \"line one back\\\\slash\" with title \"Vanuku \\\"Dictate\\\"\""
         );
     }
 }

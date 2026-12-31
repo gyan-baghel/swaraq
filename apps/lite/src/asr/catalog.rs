@@ -1,4 +1,4 @@
-//! The language packs Swaraq Lite knows about. Data only: no download or load logic lives here, so
+//! The language packs Vanuku Dictate knows about. Data only: no download or load logic lives here, so
 //! a second way of obtaining a pack never has to touch this file.
 //!
 //! Every pack is pinned to a revision of Telegram's Hugging Face repository, and every file to a

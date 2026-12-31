@@ -1,11 +1,11 @@
 #!/bin/sh
 # Remove what install.sh put in place (same options: --system, --prefix DIR).
-# Your settings and the downloaded language pack (~/.config/swaraq-lite and
-# ~/.local/share/swaraq-lite) are left alone; delete those folders yourself to remove the ~32 MB model.
+# Your settings and the downloaded language pack (~/.config/vanuku-dictate and
+# ~/.local/share/vanuku-dictate) are left alone; delete those folders yourself to remove the ~32 MB model.
 set -eu
 
 prefix="${HOME:?HOME is not set}/.local"
-app_id=com.vanuku.swaraq.Lite
+app_id=com.vanuku.Dictate
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -22,7 +22,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-bin="$prefix/bin/swaraq-lite"
+bin="$prefix/bin/vanuku-dictate"
 if [ -x "$bin" ]; then
     # Stop a running daemon and drop the start-at-login entry while there is still a binary to ask.
     "$bin" stop >/dev/null 2>&1 || true
@@ -33,8 +33,8 @@ rm -f "$bin" \
     "$prefix/share/applications/$app_id.desktop" \
     "$prefix/share/icons/hicolor/scalable/apps/$app_id.svg" \
     "$prefix/share/metainfo/$app_id.metainfo.xml"
-rm -rf "$prefix/share/doc/swaraq-lite"
+rm -rf "$prefix/share/doc/vanuku-dictate"
 if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$prefix/share/applications" 2>/dev/null || true; fi
 
-echo "Removed Swaraq Lite from $prefix."
-echo "Settings and the downloaded language pack are still in ~/.config/swaraq-lite and ~/.local/share/swaraq-lite."
+echo "Removed Vanuku Dictate from $prefix."
+echo "Settings and the downloaded language pack are still in ~/.config/vanuku-dictate and ~/.local/share/vanuku-dictate."

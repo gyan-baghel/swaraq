@@ -47,7 +47,7 @@ pub fn connect(app_id: &str) -> Result<Connection> {
         if text.contains("App info not found") {
             Error::Portal(format!(
                 "the desktop does not know `{app_id}`: its desktop entry is missing. \
-                 Run `swaraq-lite setup`"
+                 Run `vanuku-dictate setup`"
             ))
         } else {
             portal_error("registering with the desktop portal", text)
@@ -72,7 +72,7 @@ fn session_bus() -> Result<Connection> {
 pub fn set_background_autostart(enabled: bool) -> Result<()> {
     let conn = session_bus()?;
     let (code, _) = request(&conn, Duration::from_secs(30), |token| {
-        let command: Vec<&str> = vec!["swaraq-lite", "run"];
+        let command: Vec<&str> = vec!["vanuku-dictate", "run"];
         let opts = options(
             token,
             vec![

@@ -15,7 +15,7 @@ use crate::state::{self, State};
 use std::io::{BufRead, IsTerminal, Write};
 use std::time::Duration;
 
-const SAMPLE_TEXT: &str = "नमस्ते, यह स्वरक लाइट का परीक्षण है।";
+const SAMPLE_TEXT: &str = "नमस्ते, यह वनुकु डिक्टेट का परीक्षण है।";
 
 fn pack_of(config: &Config) -> Result<&'static Pack> {
     catalog::find(&config.pack).ok_or_else(|| Error::UnknownPack(config.pack.clone()))
@@ -52,9 +52,9 @@ pub fn run(overrides: Overrides<'_>) -> Result<()> {
         Err(e @ Error::NotInstalled(_)) => {
             if config.notifications {
                 super::notify::show(
-                    "Swaraq Lite needs a language pack",
+                    "Vanuku Dictate needs a language pack",
                     &format!(
-                        "Run `swaraq-lite models install {}` in a terminal.",
+                        "Run `vanuku-dictate models install {}` in a terminal.",
                         pack.id
                     ),
                 );
@@ -173,7 +173,7 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
     if config.pack != saved.pack {
         eprintln!(
             "     Your settings use `{}`. To use `{}` every time, set pack = \"{}\" in {}; \
-             `swaraq-lite run --pack {}` uses it just once.",
+             `vanuku-dictate run --pack {}` uses it just once.",
             saved.pack,
             pack.id,
             pack.id,
@@ -197,13 +197,17 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
         install_pack(&models_dir, pack)?;
     } else {
         return Err(Error::Other(
-            "a language pack is needed; run `swaraq-lite setup` again to download it".into(),
+            "a language pack is needed; run `vanuku-dictate setup` again to download it".into(),
         ));
     }
 
     let autostart_now = match autostart_flag {
         Some(choice) => choice,
-        None => confirm("3/4 start Swaraq Lite when you log in?", true, assume_yes),
+        None => confirm(
+            "3/4 start Vanuku Dictate when you log in?",
+            true,
+            assume_yes,
+        ),
     };
     let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
     autostart::set(autostart_now, &exe)?;
@@ -231,8 +235,8 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
     }
     if !(accessibility && monitoring && microphone.is_ok()) {
         eprintln!(
-            "  Tick Swaraq Lite (or the terminal you ran this in) in the missing list, then run \
-             `swaraq-lite doctor`. A permission granted just now may need Swaraq Lite restarted."
+            "  Tick Vanuku Dictate (or the terminal you ran this in) in the missing list, then run \
+             `vanuku-dictate doctor`. A permission granted just now may need Vanuku Dictate restarted."
         );
     }
 
@@ -251,40 +255,40 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
         }
     }
     eprintln!(
-        "Start it with `swaraq-lite start` (or `run`). Settings: {}",
+        "Start it with `vanuku-dictate start` (or `run`). Settings: {}",
         config_file.display()
     );
     Ok(())
 }
 
-/// `swaraq-lite autostart on|off`: start at login without running the whole setup again.
+/// `vanuku-dictate autostart on|off`: start at login without running the whole setup again.
 pub fn set_autostart(enabled: bool) -> Result<()> {
     let exe = std::env::current_exe().map_err(|e| Error::io("finding this program", e))?;
     autostart::set(enabled, &exe)?;
     if enabled {
         eprintln!(
-            "Swaraq Lite will start when you log in ({}).",
+            "Vanuku Dictate will start when you log in ({}).",
             autostart::plist_path()?.display()
         );
     } else {
-        eprintln!("Swaraq Lite will no longer start when you log in.");
+        eprintln!("Vanuku Dictate will no longer start when you log in.");
     }
     Ok(())
 }
 
-/// `swaraq-lite start`: run the daemon in the background. `options` are passed on to `run`.
+/// `vanuku-dictate start`: run the daemon in the background. `options` are passed on to `run`.
 pub fn start(options: &[String]) -> Result<()> {
     let pid = crate::instance::start_detached(options)?;
     eprintln!(
-        "Swaraq Lite is running in the background (process {pid}). `swaraq-lite stop` ends it."
+        "Vanuku Dictate is running in the background (process {pid}). `vanuku-dictate stop` ends it."
     );
     Ok(())
 }
 
-/// `swaraq-lite stop`: end the running daemon.
+/// `vanuku-dictate stop`: end the running daemon.
 pub fn stop() -> Result<()> {
     let pid = crate::instance::stop()?;
-    eprintln!("Stopped Swaraq Lite (process {pid}).");
+    eprintln!("Stopped Vanuku Dictate (process {pid}).");
     Ok(())
 }
 
@@ -294,7 +298,7 @@ pub fn stop() -> Result<()> {
 pub fn insert_test(config: &Config, text: Option<&str>, seconds: u64) -> Result<()> {
     if !permissions::request_accessibility() {
         eprintln!(
-            "Accessibility is not granted yet: allow Swaraq Lite (or this terminal) in {}, then try again.",
+            "Accessibility is not granted yet: allow Vanuku Dictate (or this terminal) in {}, then try again.",
             permissions::SETTINGS_HINT
         );
     }
@@ -382,7 +386,7 @@ pub fn doctor(pack: Option<&str>) -> Result<()> {
             if installed {
                 "installed"
             } else {
-                "missing: run `swaraq-lite models install` (or `swaraq-lite setup`)"
+                "missing: run `vanuku-dictate models install` (or `vanuku-dictate setup`)"
             }
         ),
     );

@@ -1,4 +1,4 @@
-# Architecture — Swaraq Lite
+# Architecture — Vanuku Dictate
 
 > **Status: M0, M1 and the Linux part of M2 are built; the rest is design.** Parts marked ✔ exist; the
 > rest is a plan, and where a claim is unverified it says so. Read [README.md](../README.md) first for the goals.
@@ -558,7 +558,7 @@ The same protocol the desktop app uses, minus Tauri:
 
 ### Where files live
 
-`$XDG_DATA_HOME/swaraq-lite/models/<pack>/` on Linux, with the platform equivalents elsewhere.
+`$XDG_DATA_HOME/vanuku-dictate/models/<pack>/` on Linux, with the platform equivalents elsewhere.
 
 ### First run
 
@@ -574,7 +574,7 @@ A tray application has no terminal, so installing the first model must not requi
 4. Until a model is installed, pressing the hotkey raises the same notification, so the user is never
    left with a key that does nothing.
 
-`swaraq-lite models` does the same from a terminal, for scripts and for people who prefer it.
+`vanuku-dictate models` does the same from a terminal, for scripts and for people who prefer it.
 
 ### Loading and unloading
 
@@ -587,7 +587,7 @@ the first words of a dictation are not lost, because audio is buffered while the
 
 ## Configuration
 
-A single TOML file at `$XDG_CONFIG_HOME/swaraq-lite/config.toml`, created with commented defaults on
+A single TOML file at `$XDG_CONFIG_HOME/vanuku-dictate/config.toml`, created with commented defaults on
 first run and re-read when the tray's "reload" item is chosen. Illustrative shape; not final:
 
 ```toml
@@ -682,7 +682,7 @@ apps/lite/
     ├── instance.rs             ✔ one daemon at a time (file lock holding the process id), and `stop`
     ├── state.rs                ✔ state.toml: the language picked at run time (never rewrites config.toml)
     ├── triggers.rs             ✔ shortcut syntax, key-chord tracking and text-to-keystrokes, pure so Linux tests them (used by Windows)
-    ├── logging.rs              ✔ tiny stderr logger, level from SWARAQ_LOG
+    ├── logging.rs              ✔ tiny stderr logger, level from VANUKU_DICTATE_LOG
     ├── audio/
     │   ├── mod.rs              ✔ WAV reading and writing
     │   ├── capture.rs          ✔ cpal stream, downmix, capped buffer, start-up timing
@@ -725,20 +725,20 @@ apps/lite/
 
 Subcommands, so each stage can be run and debugged alone (this is how M0 and M1 are tested):
 
-| Command                         | Purpose                                                               |
-| ------------------------------- | --------------------------------------------------------------------- |
-| `swaraq-lite run`               | ✔ The daemon: hotkey, mic, recognition, insertion (Linux)            |
-| `swaraq-lite setup`             | ✔ One-time: config, model, desktop entry, autostart, permissions     |
-| `swaraq-lite insert-test`       | ✔ Paste a sample Hindi sentence after a countdown                    |
-| `swaraq-lite transcribe <file>` | ✔ Decode a recording and print the text                              |
-| `swaraq-lite record`            | ✔ Record until Enter, then transcribe (M1)                           |
-| `swaraq-lite devices`           | ✔ List microphones                                                   |
-| `swaraq-lite models`            | ✔ List, install, remove packs (`verify` is not built yet)            |
-| `swaraq-lite bench`             | ✔ Report real-time factor, load time and memory (Linux)              |
-| `swaraq-lite start`             | ✔ Run the daemon in the background (Linux)                           |
-| `swaraq-lite stop`              | ✔ End the running daemon (Linux)                                     |
-| `swaraq-lite autostart on\|off` | ✔ Start the daemon at login, or stop doing so (Linux)                |
-| `swaraq-lite doctor`            | ✔ Check session, config, model, portals, permission, mic, key repeat |
+| Command                            | Purpose                                                               |
+| ---------------------------------- | --------------------------------------------------------------------- |
+| `vanuku-dictate run`               | ✔ The daemon: hotkey, mic, recognition, insertion (Linux)            |
+| `vanuku-dictate setup`             | ✔ One-time: config, model, desktop entry, autostart, permissions     |
+| `vanuku-dictate insert-test`       | ✔ Paste a sample Hindi sentence after a countdown                    |
+| `vanuku-dictate transcribe <file>` | ✔ Decode a recording and print the text                              |
+| `vanuku-dictate record`            | ✔ Record until Enter, then transcribe (M1)                           |
+| `vanuku-dictate devices`           | ✔ List microphones                                                   |
+| `vanuku-dictate models`            | ✔ List, install, remove packs (`verify` is not built yet)            |
+| `vanuku-dictate bench`             | ✔ Report real-time factor, load time and memory (Linux)              |
+| `vanuku-dictate start`             | ✔ Run the daemon in the background (Linux)                           |
+| `vanuku-dictate stop`              | ✔ End the running daemon (Linux)                                     |
+| `vanuku-dictate autostart on\|off` | ✔ Start the daemon at login, or stop doing so (Linux)                |
+| `vanuku-dictate doctor`            | ✔ Check session, config, model, portals, permission, mic, key repeat |
 
 `doctor` matters: on Linux, most failures are a missing one-time grant, and the desktop app learned
 to report exactly what is missing instead of failing silently.
@@ -861,11 +861,11 @@ already:
 
 **Decision: copy and adapt, do not share a crate yet.** The desktop code is entangled with `tauri`,
 `tokio` and `async_trait`; extracting a shared crate first would delay M0 and risk destabilising a
-working app. Once Swaraq Lite's modules settle, a shared crate can be extracted deliberately.
+working app. Once Vanuku Dictate's modules settle, a shared crate can be extracted deliberately.
 
 ### Independence
 
-**Swaraq Lite does not depend on the desktop app or on anything outside `apps/lite`.** Reuse means
+**Vanuku Dictate does not depend on the desktop app or on anything outside `apps/lite`.** Reuse means
 reading the desktop code and copying what is useful; it never means a `path` dependency, a shared
 folder or a shared lock file. Concretely:
 
@@ -900,7 +900,7 @@ These are **targets**, not measurements. M0 turns each into a measured number, a
 (bytes ÷ 1,048,576). The same file is 31.8 MB or 30.4 MiB, so figures from the two sources are not
 directly comparable without converting.
 
-**Measured at M0 (2026-12-30).** A 21.4 s Hindi clip, release build, `swaraq-lite bench`, in a
+**Measured at M0 (2026-12-30).** A 21.4 s Hindi clip, release build, `vanuku-dictate bench`, in a
 Fedora 44 container on the development machine (CPU model not recorded, up to 4 threads used):
 
 | Measure              | Result                                                                                                                                                 |
@@ -1078,13 +1078,13 @@ part of M2, and it decides whether the live mode (M3) is worth building.
 
 **M1 status (2026-12-30).**
 
-| Criterion                                                   | State                                                                                                                                                                                                                                                       |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `record` captures, resamples, transcribes                   | Built. The microphone path (device open, capture, cap, stop on Enter or at the limit) ran on real hardware for 2–3 s of **silence**; the output was empty, as expected                                                                                      |
-| Microphone opens before the model loads, so nothing is lost | Built: `record` starts capture, then loads the model, which is how the daemon will work after an idle unload                                                                                                                                                |
-| Start-up latency (risk 10)                                  | Measured: 45–60 ms to open, first audio 22–61 ms after `play()`, one machine, default device                                                                                                                                                                |
-| Any WAV sample rate works                                   | Done: resampled with rubato; a 48 kHz upsample of real speech decoded to identical text                                                                                                                                                                     |
-| **A spoken Hindi sentence is transcribed correctly**        | **Not verified.** Nobody spoke to the microphone during testing, so the acceptance test has not been run. Try `swaraq-lite record --save test.wav`, speak a sentence, press Enter, and compare. The saved file lets a failure be replayed with `transcribe` |
+| Criterion                                                   | State                                                                                                                                                                                                                                                          |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record` captures, resamples, transcribes                   | Built. The microphone path (device open, capture, cap, stop on Enter or at the limit) ran on real hardware for 2–3 s of **silence**; the output was empty, as expected                                                                                         |
+| Microphone opens before the model loads, so nothing is lost | Built: `record` starts capture, then loads the model, which is how the daemon will work after an idle unload                                                                                                                                                   |
+| Start-up latency (risk 10)                                  | Measured: 45–60 ms to open, first audio 22–61 ms after `play()`, one machine, default device                                                                                                                                                                   |
+| Any WAV sample rate works                                   | Done: resampled with rubato; a 48 kHz upsample of real speech decoded to identical text                                                                                                                                                                        |
+| **A spoken Hindi sentence is transcribed correctly**        | **Not verified.** Nobody spoke to the microphone during testing, so the acceptance test has not been run. Try `vanuku-dictate record --save test.wav`, speak a sentence, press Enter, and compare. The saved file lets a failure be replayed with `transcribe` |
 
 ### M2 — Linux daemon
 
@@ -1165,7 +1165,7 @@ Design: a `WH_KEYBOARD_LL` hook (not `RegisterHotKey`, which never reports a rel
 watchdog; the main key is swallowed while the chord is down; text is typed as `KEYEVENTF_UNICODE`
 keystrokes in batches, after waiting up to 1.5 s for the modifiers to be released, so the clipboard
 is untouched and `paste` and `restore_clipboard` do not apply; typing into an administrator window
-fails unless Swaraq Lite is also elevated; `tray = false` on Windows also silences balloons.
+fails unless Vanuku Dictate is also elevated; `tray = false` on Windows also silences balloons.
 
 - Low-level hook for hold-to-talk, Unicode typing, tray.
 - Accepted on Windows 11 with Hindi text typed into Notepad, a browser and a terminal.
@@ -1242,8 +1242,8 @@ Decisions made so far, so they are not relitigated without new information.
 | 2026-12-31 | The tray menu has Language and Mode drop-downs instead of a flat list, with theme icons                                       | The owner asked for a smaller, icon-led menu. The AppIndicator extension draws only labels, icons, ticks and submenus, so buttons or arrows inside a row are not possible; icons sit at the right end of a row and not on submenu rows. Unit-tested; not yet seen on the desktop                                                                           |
 | 2026-12-31 | `AboutToShow` answers `false`, so the host never refetches the menu as a drop-down opens                                      | Found from the extension's source after the owner reported drop-downs closing as they opened: any refetch re-applies `children-display`, which replaces (destroys and recreates) the row. The extension refetches on its own after `LayoutUpdated`. Reasoned from the code and unit-tested; not yet confirmed on the desktop                               |
 | 2026-12-30 | Launch-at-login is out of M2                                                                                                  | Separate per-platform work; tracked as I-13                                                                                                                                                                                                                                                                                                                |
-| 2026-12-30 | ~~One shared `vendor/tinyasr` at the repo root~~ **Superseded the same day**                                                  | The owner asked for Swaraq Lite to be independent of the other apps                                                                                                                                                                                                                                                                                        |
-| 2026-12-30 | Swaraq Lite is its own Cargo workspace with its own vendored `tinyasr`; no dependency outside `apps/lite`                     | Changing one app can never break the other; the cost is a second copy of about 800 KB                                                                                                                                                                                                                                                                      |
+| 2026-12-30 | ~~One shared `vendor/tinyasr` at the repo root~~ **Superseded the same day**                                                  | The owner asked for Vanuku Dictate to be independent of the other apps                                                                                                                                                                                                                                                                                     |
+| 2026-12-30 | Vanuku Dictate is its own Cargo workspace with its own vendored `tinyasr`; no dependency outside `apps/lite`                  | Changing one app can never break the other; the cost is a second copy of about 800 KB                                                                                                                                                                                                                                                                      |
 | 2026-12-30 | Linux insertion goes through the RemoteDesktop and Clipboard portals, with the restore token stored; `uinput` is the fallback | Spike on GNOME: portal clipboard plus Ctrl+V passed 4 of 4 for Hindi, Marathi, Urdu and mixed text, and the permission was remembered. Reverses the desktop app's earlier removal of the portal, whose cause (no stored token) does not apply here                                                                                                         |
 | 2026-12-30 | Linux hotkey: GlobalShortcuts portal first, `evdev` as the fallback                                                           | Spike on GNOME: press and release arrive within a few ms and no device grant is needed; but the release signal is not guaranteed, so a watchdog is required (provisional)                                                                                                                                                                                  |
 | 2026-12-30 | Do not type non-Latin text as portal keysyms                                                                                  | Dropped silently by GNOME in the spike, and slow                                                                                                                                                                                                                                                                                                           |
@@ -1254,6 +1254,7 @@ Decisions made so far, so they are not relitigated without new information.
 | 2026-12-30 | Do not load the paragraph model                                                                                               | Keeps committed text append-only                                                                                                                                                                                                                                                                                                                           |
 | 2026-12-30 | The Linux daemon decodes the whole recording at key up, not incrementally                                                     | Simplest thing that met the target: 5.5–6.8 s of speech was recognised in 0.29–0.42 s in live use. Incremental decoding stays a later option (risk 5)                                                                                                                                                                                                      |
 | 2026-12-30 | `zbus` 5 with `blocking-api`, not zbus 6                                                                                      | zbus 6 removed the blocking module; threads and channels are used throughout, so no async runtime is needed                                                                                                                                                                                                                                                |
-| 2026-12-30 | The daemon registers as `com.vanuku.swaraq.Lite` and `setup` installs a matching `.desktop` entry                             | The portals refuse an unidentified host app ("App info not found"); found in the hotkey spike                                                                                                                                                                                                                                                              |
+| 2026-12-30 | The daemon registers as `com.vanuku.Dictate` and `setup` installs a matching `.desktop` entry                                 | The portals refuse an unidentified host app ("App info not found"); found in the hotkey spike                                                                                                                                                                                                                                                              |
 | 2026-12-30 | A watchdog ends a hold when key repeat stops                                                                                  | GNOME sends no `Deactivated` if the modifiers are released first; the silence limit is the key-repeat delay plus 250 ms. Unit-tested only so far                                                                                                                                                                                                           |
 | 2026-12-30 | The recognised text is logged only at debug level                                                                             | Dictation is private; the info log shows a character count                                                                                                                                                                                                                                                                                                 |
+| 2026-12-31 | The product is named **Vanuku Dictate**; the old name is gone from the tree                                                   | The owner chose it. Command and crate `vanuku-dictate`, app id `com.vanuku.Dictate`, variables `VANUKU_DICTATE_DATA`, `_CONFIG` and `_LOG`. Data and config of the old name are not migrated by code; move the folders by hand                                                                                                                             |

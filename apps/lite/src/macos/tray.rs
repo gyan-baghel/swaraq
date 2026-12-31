@@ -29,7 +29,7 @@ define_class!(
     /// Receives the menu's actions.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "SwaraqLiteMenuTarget"]
+    #[name = "VanukuDictateMenuTarget"]
     #[ivars = Ivars]
     struct Target;
 
@@ -88,10 +88,10 @@ fn glyph(status: Status) -> &'static str {
 
 fn describe(status: Status) -> &'static str {
     match status {
-        Status::Loading => "Swaraq Lite: loading the model",
-        Status::Idle => "Swaraq Lite: ready",
-        Status::Listening => "Swaraq Lite: listening",
-        Status::Working => "Swaraq Lite: recognising",
+        Status::Loading => "Vanuku Dictate: loading the model",
+        Status::Idle => "Vanuku Dictate: ready",
+        Status::Listening => "Vanuku Dictate: listening",
+        Status::Working => "Vanuku Dictate: recognising",
     }
 }
 
@@ -180,7 +180,7 @@ impl Tray {
         let header = unsafe {
             NSMenuItem::initWithTitle_action_keyEquivalent(
                 mtm.alloc(),
-                ns_string!("Swaraq Lite"),
+                ns_string!("Vanuku Dictate"),
                 None,
                 ns_string!(""),
             )
@@ -212,7 +212,7 @@ impl Tray {
         let quit = unsafe {
             NSMenuItem::initWithTitle_action_keyEquivalent(
                 mtm.alloc(),
-                ns_string!("Quit Swaraq Lite"),
+                ns_string!("Quit Vanuku Dictate"),
                 Some(sel!(quit:)),
                 ns_string!(""),
             )

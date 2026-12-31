@@ -180,7 +180,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
     match ready_rx.recv() {
         Ok(Ok(seconds)) => log::info!("model ready in {seconds:.2} s"),
         Ok(Err(e)) => {
-            say("Swaraq Lite could not load its model", &e);
+            say("Vanuku Dictate could not load its model", &e);
             return Err(Error::Model(e));
         }
         Err(_) => {
@@ -199,7 +199,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
         .start_decoding(config);
     ui.set_decoding(decoding);
     say(
-        "Swaraq Lite is ready",
+        "Vanuku Dictate is ready",
         &format!("Hold the shortcut and speak, then let go. Language: {language}."),
     );
     log::info!("ready; hold the shortcut and speak (language {language})");
@@ -271,7 +271,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
                         Decoding::OnRelease => "Speech is recognised after you let go of the key.",
                     };
                     log::info!("insertion: {chosen:?}");
-                    say("Swaraq Lite", what);
+                    say("Vanuku Dictate", what);
                     // Remembered like the language: a failure to save must never stop dictation.
                     let saved = state::state_path()
                         .and_then(|path| State::load(&path).with_decoding(chosen).save(&path));
@@ -284,7 +284,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
                 if let Err(e) = ui.edit_shortcuts() {
                     log::warn!("{e}");
                     say(
-                        "Swaraq Lite",
+                        "Vanuku Dictate",
                         "The desktop did not open its shortcut editor. Change the shortcuts in \
                          Settings, Keyboard, Shortcuts, or in the settings file.",
                     );
@@ -308,7 +308,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
         {
             log::error!("{e}");
             say(
-                "Swaraq Lite could not process the recording",
+                "Vanuku Dictate could not process the recording",
                 &e.to_string(),
             );
             live = None;
@@ -332,7 +332,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
                 cancel_epoch.fetch_add(1, Ordering::SeqCst);
                 if busy {
                     ui.set_status(Status::Idle);
-                    say("Swaraq Lite", "Cancelled.");
+                    say("Vanuku Dictate", "Cancelled.");
                 }
                 continue;
             }
@@ -360,7 +360,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
                         Ok(resampler) => resampler,
                         Err(e) => {
                             log::error!("{e}");
-                            say("Swaraq Lite cannot hear you", &e.to_string());
+                            say("Vanuku Dictate cannot hear you", &e.to_string());
                             tracker.reset(Instant::now());
                             holding = None;
                             continue;
@@ -393,7 +393,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
                 }
                 Err(e) => {
                     log::error!("{e}");
-                    say("Swaraq Lite cannot hear you", &e.to_string());
+                    say("Vanuku Dictate cannot hear you", &e.to_string());
                     tracker.reset(Instant::now());
                     holding = None;
                 }
@@ -423,7 +423,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
                     Err(e) => {
                         log::error!("{e}");
                         say(
-                            "Swaraq Lite could not process the recording",
+                            "Vanuku Dictate could not process the recording",
                             &e.to_string(),
                         );
                     }
@@ -473,7 +473,7 @@ pub fn run(config: &Config, start: Start, session: Session) -> Result<()> {
                         log::error!("{e}");
                         ui.set_status(Status::Idle);
                         say(
-                            "Swaraq Lite could not process the recording",
+                            "Vanuku Dictate could not process the recording",
                             &e.to_string(),
                         );
                     }
@@ -505,7 +505,7 @@ fn switch_language(
         .map_or(next, |(name, _)| *name);
     log::info!("language: {name} ({next})");
     if config.notifications {
-        ui.notify("Swaraq Lite", &format!("Language: {name}"));
+        ui.notify("Vanuku Dictate", &format!("Language: {name}"));
     }
     if remember {
         let saved = state::state_path()
@@ -540,7 +540,7 @@ fn work(
         Ok(text) => text.trim().to_owned(),
         Err(e) => {
             log::error!("{e}");
-            say("Swaraq Lite could not recognise that", &e.to_string());
+            say("Vanuku Dictate could not recognise that", &e.to_string());
             return;
         }
     };
@@ -568,7 +568,7 @@ fn work(
         Ok(()) => log::info!("inserted"),
         Err(e) => {
             log::error!("{e}");
-            say("Swaraq Lite could not insert the text", &e.to_string());
+            say("Vanuku Dictate could not insert the text", &e.to_string());
         }
     }
 }
@@ -592,7 +592,7 @@ fn work_live(
         Ok(recognizer) => recognizer,
         Err(e) => {
             log::error!("{e}");
-            say("Swaraq Lite could not recognise that", &e.to_string());
+            say("Vanuku Dictate could not recognise that", &e.to_string());
             return;
         }
     };
@@ -610,7 +610,7 @@ fn work_live(
         ),
         live::Ended::Failed(e) => {
             log::error!("{e}");
-            say("Swaraq Lite could not recognise that", &e);
+            say("Vanuku Dictate could not recognise that", &e);
         }
     }
 }
@@ -651,7 +651,7 @@ impl<'a> InsertSink<'a> {
         log::error!("{e}");
         if self.config.notifications {
             self.ui
-                .notify("Swaraq Lite could not insert the text", &e.to_string());
+                .notify("Vanuku Dictate could not insert the text", &e.to_string());
         }
     }
 }

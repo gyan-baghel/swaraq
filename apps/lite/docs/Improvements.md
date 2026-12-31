@@ -1,7 +1,7 @@
-# Possible improvements — Swaraq Lite
+# Possible improvements — Vanuku Dictate
 
 > **Status: ideas only. Nothing in this document is planned, approved or implemented.**
-> It is a backlog of things that could make Swaraq Lite better, kept so they are not forgotten and not
+> It is a backlog of things that could make Vanuku Dictate better, kept so they are not forgotten and not
 > re-invented. Read [README.md](../README.md) for the goals and [Architecture.md](Architecture.md) for
 > the design these ideas build on.
 
@@ -27,7 +27,7 @@ start them, and do not treat the idea's presence here as permission.
 | **Needs**  | What must be true or measured first                                  |
 | **Facts**  | What is actually known, as opposed to hoped                          |
 
-Nothing here has been measured on a running Swaraq Lite, because it does not exist yet. Where an idea
+Nothing here has been measured on a running Vanuku Dictate, because it does not exist yet. Where an idea
 rests on a TinyASR capability, that capability was seen in upstream's source; how well it works in
 practice is **not** verified.
 
@@ -294,7 +294,7 @@ practice is **not** verified.
 - **Update (2026-12-30):** a Flatpak is now a good fit, not a poor one. The earlier objection was
   `/dev/uinput` and raw key capture; Linux uses the desktop portals instead, which are what a Flatpak
   sandbox is designed to use. Whether the hotkey and input portals behave inside the sandbox is not
-  tested. See [Sharing options](../README.md#sharing-swaraq-lite) in the README for the full comparison.
+  tested. See [Sharing options](../README.md#sharing-vanuku-dictate) in the README for the full comparison.
 - **Effort:** M.
 
 ### I-41 — More CPU architectures
@@ -320,7 +320,7 @@ practice is **not** verified.
   `--pack` option on `setup` and `run` to pick one.
 - **Update (2026-12-31): built.** All 38 upstream packs are in the catalog, and `--pack` works on
   `setup`, `run`, `start`, `doctor`, `insert-test`, `transcribe`, `bench` and `record` (command line,
-  then `config.toml`, then the default). `swaraq-lite models` lists them. Not built: switching packs
+  then `config.toml`, then the default). `vanuku-dictate models` lists them. Not built: switching packs
   while the daemon runs. Recognition was checked only for the four English packs plus Spanish,
   Italian and Persian, with synthesized speech; quality in the rest is unjudged (I-03).
 - **Earlier (2026-12-30):** `--pack` was deferred. Today `pack` is set only in `config.toml`, and the catalog has one pack.

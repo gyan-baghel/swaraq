@@ -15,9 +15,9 @@ const REPO_URL = "https://github.com";
 
 // TODO(gyanendra): set to the real domain before launch — canonical and OG
 // URLs must be absolute, so a placeholder produces wrong social cards.
-const SITE_URL = "https://swaraq.app";
+const SITE_URL = "https://vanuku-dictate.example";
 const DESCRIPTION =
-  "Swaraq Lite is private, offline voice dictation for Hindi, Marathi and Urdu. Hold Ctrl+Alt+Space, speak, and the text appears where your cursor is.";
+  "Vanuku Dictate is private, offline voice dictation for Hindi, Marathi and Urdu. Hold Ctrl+Alt+Space, speak, and the text appears where your cursor is.";
 const year = new Date().getFullYear();
 
 // The level meter that closes the hero: bars that peak in the middle, so the
@@ -36,7 +36,7 @@ const features = [
     number: "01",
     icon: Keyboard,
     title: "Hold. Speak. Done.",
-    copy: "Hold Ctrl+Alt+Space, say what you mean, and release. Swaraq Lite pastes it wherever your cursor already is.",
+    copy: "Hold Ctrl+Alt+Space, say what you mean, and release. Vanuku Dictate pastes it wherever your cursor already is.",
   },
   {
     number: "02",
@@ -60,28 +60,28 @@ const features = [
     <meta name="viewport" content="width=device-width" />
     <meta name="description" content={DESCRIPTION} />
     <link rel="canonical" href={SITE_URL} />
-    <link rel="icon" type="image/svg+xml" href="/swaraq.svg" />
+    <link rel="icon" type="image/svg+xml" href="/vanuku.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.ico" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f7f7" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#181818" />
-    <title>Swaraq — Your voice, instantly in text</title>
+    <title>Vanuku Dictate — Your voice, instantly in text</title>
 
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Swaraq" />
-    <meta property="og:title" content="Swaraq — Your voice, instantly in text" />
+    <meta property="og:site_name" content="Vanuku Dictate" />
+    <meta property="og:title" content="Vanuku Dictate — Your voice, instantly in text" />
     <meta property="og:description" content={DESCRIPTION} />
     <meta property="og:url" content={SITE_URL} />
-    <meta property="og:image" content={`${SITE_URL}/swaraq.svg`} />
+    <meta property="og:image" content={`${SITE_URL}/vanuku.svg`} />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Swaraq — Your voice, instantly in text" />
+    <meta name="twitter:title" content="Vanuku Dictate — Your voice, instantly in text" />
     <meta name="twitter:description" content={DESCRIPTION} />
   </head>
 
   <body class="m-0 bg-canvas font-sans text-ink antialiased">
     <header class="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-6 lg:px-10">
-      <a href="/" class="flex items-center gap-2.5 rounded-md" aria-label="Swaraq home">
-        <img src="/swaraq.svg" alt="" width="36" height="36" class="size-9" />
-        <span class="text-lg font-semibold tracking-[-0.015em]">Swaraq</span>
+      <a href="/" class="flex items-center gap-2.5 rounded-md" aria-label="Vanuku Dictate home">
+        <img src="/vanuku.svg" alt="" width="36" height="36" class="size-9" />
+        <span class="text-lg font-semibold tracking-[-0.015em]">Vanuku Dictate</span>
       </a>
 
       <a
@@ -108,7 +108,7 @@ const features = [
           </h1>
 
           <p class="mt-6 max-w-lg text-lg leading-8 text-muted">
-            Hold a key, speak Hindi, Marathi or Urdu, and Swaraq Lite pastes it
+            Hold a key, speak Hindi, Marathi or Urdu, and Vanuku Dictate pastes it
             into whatever window you are already in — without sending a word to
             the cloud.
           </p>
@@ -119,7 +119,7 @@ const features = [
               class="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover"
             >
               <Download class="size-4" stroke-width={1.75} />
-              Get Swaraq Lite
+              Get Vanuku Dictate
             </a>
             <a
               href="#how"
@@ -136,7 +136,7 @@ const features = [
         </div>
 
         <!--
-          What Swaraq Lite looks like in use: it has no window, only a shortcut
+          What Vanuku Dictate looks like in use: it has no window, only a shortcut
           and the text field you are already in. If the shortcuts change, this
           has to change with them.
         -->
@@ -165,7 +165,7 @@ const features = [
                 <span class="text-xs font-semibold tracking-wide text-subtle uppercase">Any text field</span>
               </div>
               <p class="px-3 py-2.5 text-sm leading-6" lang="hi">
-                नमस्ते, यह स्वरक लाइट का परीक्षण है।
+                नमस्ते, यह वनुकु डिक्टेट का परीक्षण है।
               </p>
             </div>
           </div>
@@ -235,7 +235,7 @@ const features = [
               Your voice belongs to you.
             </p>
             <p class="mt-3 max-w-md leading-7 text-muted">
-              No accounts. No cloud processing. No audio uploads. Swaraq runs its
+              No accounts. No cloud processing. No audio uploads. Vanuku Dictate runs its
               speech models entirely on your machine.
             </p>
             <ul class="mt-8 space-y-3 text-sm">
@@ -260,7 +260,7 @@ const features = [
               Fast because it’s local.<br />Private by default.
             </h2>
             <p class="mt-5 max-w-xl text-lg leading-8 text-muted">
-              Swaraq Lite runs Telegram’s TinyASR on your own processor: a
+              Vanuku Dictate runs Telegram’s TinyASR on your own processor: a
               32 MB download and about 120 MB of memory. A short sentence is
               recognised in well under half a second.
             </p>
@@ -279,9 +279,9 @@ const features = [
     <footer class="border-t border-line px-6 py-8 lg:px-10">
       <div class="mx-auto flex max-w-6xl flex-col gap-4 text-sm text-subtle sm:flex-row sm:items-center sm:justify-between">
         <p class="flex items-center gap-2">
-          <img src="/swaraq.svg" alt="" width="24" height="24" class="size-6" />
-          <span class="font-semibold text-ink">Swaraq</span>
-          <span>— स्वर, voice and tone.</span>
+          <img src="/vanuku.svg" alt="" width="24" height="24" class="size-6" />
+          <span class="font-semibold text-ink">Vanuku Dictate</span>
+          <span>— offline dictation in Hindi, Marathi and Urdu.</span>
         </p>
         <p class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span>&copy; {year} Vanuku</span>

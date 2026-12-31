@@ -11,8 +11,8 @@ Please include:
 
 - what an attacker can do, and what access they need to start
 - the steps to reproduce it
-- the affected version (`swaraq-lite --version`) and the output of
-  `swaraq-lite doctor`
+- the affected version (`vanuku-dictate --version`) and the output of
+  `vanuku-dictate doctor`
 
 We aim to acknowledge a report within 7 days and to ship a fix or a mitigation
 plan within 30.
@@ -23,7 +23,7 @@ plan within 30.
 
 ## Why this project is security-sensitive
 
-Swaraq Lite needs more privilege than a typical desktop app, and it is worth being
+Vanuku Dictate needs more privilege than a typical desktop app, and it is worth being
 explicit about what that means:
 
 - **It watches for a global shortcut.** Hold-to-talk works in any window. On Linux this goes through
@@ -55,18 +55,18 @@ The app makes exactly one kind of outbound request: downloading the language pac
 
 In scope:
 
-- Swaraq Lite (`apps/lite`), including its Linux portal code and its Windows backend
+- Vanuku Dictate (`apps/lite`), including its Linux portal code and its Windows backend
 - the saved keyboard-permission token and the single-instance lock
 - model download and verification
 
 Out of scope:
 
 - vulnerabilities in third-party dependencies with no exploitable path in
-  Swaraq — report those upstream
+  Vanuku Dictate — report those upstream
 - attacks requiring an already-compromised machine or physical access to an
   unlocked session
 - the marketing site's static content
 
 ## Supported versions
 
-Swaraq is pre-1.0. Only the latest release receives security fixes.
+Vanuku Dictate is pre-1.0. Only the latest release receives security fixes.

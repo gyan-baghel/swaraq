@@ -87,7 +87,7 @@ mod tests {
     }
 
     fn tmp(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("swaraq-lite-{name}-{}.wav", std::process::id()))
+        std::env::temp_dir().join(format!("vanuku-dictate-{name}-{}.wav", std::process::id()))
     }
 
     #[test]
