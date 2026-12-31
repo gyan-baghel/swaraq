@@ -9,11 +9,9 @@
 }
 
 /*
- * The same palette the desktop app ships, so the site and the product cannot
- * drift apart. Token names and values are copied verbatim from
- * `apps/desktop/src/assets/global.css`; the only difference is that the site
- * follows the OS via `prefers-color-scheme` rather than an in-app class,
- * because there is no appearance setting to honour here.
+ * The palette is the one the former desktop app used (`apps/desktop` was removed
+ * from this repository; see the git history), kept so the site stays
+ * consistent. The site follows the OS via `prefers-color-scheme`.
  *
  * Greys are deliberately neutral — zero hue — so the only colour on the page
  * is state. Never write a raw hex in markup.
@@ -21,87 +19,87 @@
 @theme inline {
   --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
 
-  --color-canvas: var(--swaraq-canvas);
-  --color-surface: var(--swaraq-surface);
-  --color-raised: var(--swaraq-raised);
+  --color-canvas: var(--vanuku-canvas);
+  --color-surface: var(--vanuku-surface);
+  --color-raised: var(--vanuku-raised);
 
-  --color-line: var(--swaraq-line);
-  --color-line-strong: var(--swaraq-line-strong);
+  --color-line: var(--vanuku-line);
+  --color-line-strong: var(--vanuku-line-strong);
 
-  --color-ink: var(--swaraq-ink);
-  --color-muted: var(--swaraq-muted);
-  --color-subtle: var(--swaraq-subtle);
+  --color-ink: var(--vanuku-ink);
+  --color-muted: var(--vanuku-muted);
+  --color-subtle: var(--vanuku-subtle);
 
-  --color-primary: var(--swaraq-primary);
-  --color-primary-hover: var(--swaraq-primary-hover);
-  --color-primary-soft: var(--swaraq-primary-soft);
-  --color-accent: var(--swaraq-accent);
-  --color-on-primary: var(--swaraq-on-primary);
+  --color-primary: var(--vanuku-primary);
+  --color-primary-hover: var(--vanuku-primary-hover);
+  --color-primary-soft: var(--vanuku-primary-soft);
+  --color-accent: var(--vanuku-accent);
+  --color-on-primary: var(--vanuku-on-primary);
 
-  --color-success: var(--swaraq-success);
-  --color-warning: var(--swaraq-warning);
-  --color-danger: var(--swaraq-danger);
+  --color-success: var(--vanuku-success);
+  --color-warning: var(--vanuku-warning);
+  --color-danger: var(--vanuku-danger);
 
-  --color-focus: var(--swaraq-focus);
+  --color-focus: var(--vanuku-focus);
 
   /* The dark band that breaks up the page. Fixed in both themes: it is a
      deliberate inversion, not a themed surface. */
-  --color-band: var(--swaraq-band);
-  --color-band-ink: var(--swaraq-band-ink);
-  --color-band-muted: var(--swaraq-band-muted);
-  --color-band-line: var(--swaraq-band-line);
+  --color-band: var(--vanuku-band);
+  --color-band-ink: var(--vanuku-band-ink);
+  --color-band-muted: var(--vanuku-band-muted);
+  --color-band-line: var(--vanuku-band-line);
 }
 
 :root {
-  --swaraq-canvas: #f7f7f7;
-  --swaraq-surface: #ffffff;
-  --swaraq-raised: #ececec;
-  --swaraq-line: #e5e5e5;
-  --swaraq-line-strong: #cdcdcd;
-  --swaraq-ink: #0d0d0d;
-  --swaraq-muted: #5d5d5d;
-  --swaraq-subtle: #6b6b6b;
-  --swaraq-primary: #0d0d0d;
-  --swaraq-primary-hover: #333333;
-  --swaraq-primary-soft: #d4d4d4;
-  --swaraq-accent: #2f2f2f;
-  --swaraq-on-primary: #ffffff;
-  --swaraq-success: #17794e;
-  --swaraq-warning: #8a5a00;
-  --swaraq-danger: #c02626;
-  --swaraq-focus: #0d0d0d;
+  --vanuku-canvas: #f7f7f7;
+  --vanuku-surface: #ffffff;
+  --vanuku-raised: #ececec;
+  --vanuku-line: #e5e5e5;
+  --vanuku-line-strong: #cdcdcd;
+  --vanuku-ink: #0d0d0d;
+  --vanuku-muted: #5d5d5d;
+  --vanuku-subtle: #6b6b6b;
+  --vanuku-primary: #0d0d0d;
+  --vanuku-primary-hover: #333333;
+  --vanuku-primary-soft: #d4d4d4;
+  --vanuku-accent: #2f2f2f;
+  --vanuku-on-primary: #ffffff;
+  --vanuku-success: #17794e;
+  --vanuku-warning: #8a5a00;
+  --vanuku-danger: #c02626;
+  --vanuku-focus: #0d0d0d;
 
-  --swaraq-band: #181818;
-  --swaraq-band-ink: #ececec;
-  --swaraq-band-muted: #b4b4b4;
-  --swaraq-band-line: #353535;
+  --vanuku-band: #181818;
+  --vanuku-band-ink: #ececec;
+  --vanuku-band-muted: #b4b4b4;
+  --vanuku-band-line: #353535;
 
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --swaraq-canvas: #181818;
-    --swaraq-surface: #212121;
-    --swaraq-raised: #2f2f2f;
-    --swaraq-line: #353535;
-    --swaraq-line-strong: #4d4d4d;
-    --swaraq-ink: #ececec;
-    --swaraq-muted: #b4b4b4;
-    --swaraq-subtle: #909090;
-    --swaraq-primary: #ffffff;
-    --swaraq-primary-hover: #e0e0e0;
-    --swaraq-primary-soft: #3d3d3d;
-    --swaraq-accent: #d9d9d9;
-    --swaraq-on-primary: #0d0d0d;
-    --swaraq-success: #4ade9e;
-    --swaraq-warning: #f0b45c;
-    --swaraq-danger: #ff7a7a;
-    --swaraq-focus: #a0a0a0;
+    --vanuku-canvas: #181818;
+    --vanuku-surface: #212121;
+    --vanuku-raised: #2f2f2f;
+    --vanuku-line: #353535;
+    --vanuku-line-strong: #4d4d4d;
+    --vanuku-ink: #ececec;
+    --vanuku-muted: #b4b4b4;
+    --vanuku-subtle: #909090;
+    --vanuku-primary: #ffffff;
+    --vanuku-primary-hover: #e0e0e0;
+    --vanuku-primary-soft: #3d3d3d;
+    --vanuku-accent: #d9d9d9;
+    --vanuku-on-primary: #0d0d0d;
+    --vanuku-success: #4ade9e;
+    --vanuku-warning: #f0b45c;
+    --vanuku-danger: #ff7a7a;
+    --vanuku-focus: #a0a0a0;
 
     /* In dark the band has to separate from the page, not from white. */
-    --swaraq-band: #0d0d0d;
-    --swaraq-band-line: #2a2a2a;
+    --vanuku-band: #0d0d0d;
+    --vanuku-band-line: #2a2a2a;
 
     color-scheme: dark;
   }

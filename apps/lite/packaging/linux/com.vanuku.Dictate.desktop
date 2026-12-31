@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vanuku Dictate
+Comment=Offline dictation for Hindi, Marathi and Urdu
+Exec=vanuku-dictate run
+Icon=com.vanuku.Dictate
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=dictation;speech;voice;typing;Hindi;Marathi;Urdu;
+StartupNotify=false

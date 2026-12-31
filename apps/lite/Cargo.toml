@@ -1,0 +1,135 @@
+[package]
+name = "vanuku-dictate"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "A tiny, offline dictation app for Hindi, Marathi and Urdu, built on Telegram's TinyASR."
+license = "MIT"
+publish = false
+
+# This crate is its own workspace root. Without this line Cargo would look upwards for a parent
+# workspace, and Vanuku Dictate must build on its own: nothing outside `apps/lite` is a dependency.
+[workspace]
+# A path dependency inside the workspace folder would otherwise become a member, and Cargo would
+# then warn about the profile section in the vendored crate's untouched Cargo.toml.
+exclude = ["vendor/tinyasr"]
+
+[lib]
+name = "vanuku_dictate"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vanuku-dictate"
+path = "src/main.rs"
+
+# Features are reserved for the size options in docs/Architecture.md and are deliberately not declared
+# here: `fetch-curl` and `embed-model` must not exist until the owner reopens that decision.
+[dependencies]
+tinyasr = { path = "vendor/tinyasr" }
+sha2 = "0.10"
+flate2 = "1"
+# `ring` instead of ureq's default `aws-lc-rs`: smaller, and it builds without cmake.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+hound = "3"
+thiserror = "2"
+dirs = "6"
+cpal = "0.18"
+rubato = "5"
+audioadapter-buffers = "5"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+log = "0.4"
+
+# TinyASR's kernels are written for the optimizer; unoptimized they are too slow to use.
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+# `panic = "abort"` is decided in M2, once the audio and hotkey threads exist (docs/Architecture.md).
+
+# Windows only: the keyboard hook, text insertion, tray icon and autostart are plain Win32 calls.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# macOS only: a CGEventTap for the hold-to-talk shortcuts, text typed with CGEventPost, and an
+# NSStatusItem tray. Pure-Rust bindings, no Objective-C compiler needed.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSButton",
+    "NSCell",
+    "NSControl",
+    "NSMenu",
+    "NSMenuItem",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSStatusBar",
+    "NSStatusBarButton",
+    "NSStatusItem",
+    "NSView",
+    "objc2-core-foundation",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSObject"] }
+
+# Linux packages. Built by packaging/linux/build.sh (see packaging/linux/README.md); nothing here changes
+# how the program itself is built. The notice files are listed by that script before it packages.
+[package.metadata.deb]
+name = "vanuku-dictate"
+# Debian wants `Name <address>`. Placeholder until the owner picks a real contact.
+maintainer = "Vanuku Dictate maintainers <vanuku-dictate@invalid.example>"
+section = "utils"
+priority = "optional"
+extended-description = """\
+Hold a shortcut, speak, let go: the text is typed into whatever you were using. \
+Recognition runs on your computer with Telegram's TinyASR. The language pack is \
+downloaded once by `vanuku-dictate setup`."""
+# `libasound2t64` is the same library after Debian's and Ubuntu's 64-bit time_t rename.
+depends = "libc6 (>= 2.34), libasound2 | libasound2t64"
+assets = [
+    ["target/release/vanuku-dictate", "usr/bin/", "755"],
+    ["packaging/linux/com.vanuku.Dictate.desktop", "usr/share/applications/", "644"],
+    ["packaging/linux/com.vanuku.Dictate.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["packaging/linux/com.vanuku.Dictate.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["packaging/linux/NOTICE.txt", "usr/share/doc/vanuku-dictate/", "644"],
+    ["vendor/tinyasr/LICENSE", "usr/share/doc/vanuku-dictate/LICENSE.tinyasr", "644"],
+    ["dist/THIRD-PARTY-LICENSES.txt", "usr/share/doc/vanuku-dictate/", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "vanuku-dictate"
+license = "MIT"
+summary = "Offline dictation for Hindi, Marathi and Urdu"
+assets = [
+    { source = "target/release/vanuku-dictate", dest = "/usr/bin/vanuku-dictate", mode = "755" },
+    { source = "packaging/linux/com.vanuku.Dictate.desktop", dest = "/usr/share/applications/com.vanuku.Dictate.desktop", mode = "644" },
+    { source = "packaging/linux/com.vanuku.Dictate.svg", dest = "/usr/share/icons/hicolor/scalable/apps/com.vanuku.Dictate.svg", mode = "644" },
+    { source = "packaging/linux/com.vanuku.Dictate.metainfo.xml", dest = "/usr/share/metainfo/com.vanuku.Dictate.metainfo.xml", mode = "644" },
+    { source = "packaging/linux/NOTICE.txt", dest = "/usr/share/doc/vanuku-dictate/NOTICE.txt", mode = "644", doc = true },
+    { source = "vendor/tinyasr/LICENSE", dest = "/usr/share/doc/vanuku-dictate/LICENSE.tinyasr", mode = "644", doc = true },
+    { source = "dist/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/vanuku-dictate/THIRD-PARTY-LICENSES.txt", mode = "644", doc = true },
+]
+# Automatic detection needs rpm's own tools in the build environment; name the library instead.
+auto-req = "disabled"
+[package.metadata.generate-rpm.requires]
+alsa-lib = "*"

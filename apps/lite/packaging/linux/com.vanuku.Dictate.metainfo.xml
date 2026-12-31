@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.vanuku.Dictate</id>
+  <name>Vanuku Dictate</name>
+  <summary>Offline dictation for Hindi, Marathi and Urdu</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Hold a shortcut, speak, let go: the text is typed into whatever you were using. Speech
+      recognition runs on your computer with Telegram's TinyASR; no audio leaves the machine.
+    </p>
+    <p>
+      The language pack (about 32 MB) is downloaded once, the first time you run setup, and
+      checked against a fixed checksum.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.vanuku.Dictate.desktop</launchable>
+  <provides>
+    <binary>vanuku-dictate</binary>
+  </provides>
+  <categories>
+    <category>Utility</category>
+    <category>Accessibility</category>
+  </categories>
+  <keywords>
+    <keyword>dictation</keyword>
+    <keyword>speech</keyword>
+    <keyword>voice</keyword>
+  </keywords>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-31" />
+  </releases>
+</component>

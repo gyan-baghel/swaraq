@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.vanuku.Dictate</string>
+    <key>CFBundleName</key>
+    <string>Vanuku Dictate</string>
+    <key>CFBundleDisplayName</key>
+    <string>Vanuku Dictate</string>
+    <key>CFBundleExecutable</key>
+    <string>vanuku-dictate</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleVersion</key>
+    <string>@VERSION@</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <!-- A status-bar app: no Dock icon and no application menu. -->
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <!-- Shown in the dialog macOS raises the first time the microphone opens. Without this key the
+         microphone is refused outright. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Vanuku Dictate listens while you hold the shortcut and turns your speech into text on this Mac. Nothing is recorded to disk or sent anywhere.</string>
+</dict>
+</plist>
