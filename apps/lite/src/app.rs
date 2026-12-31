@@ -197,7 +197,7 @@ pub fn setup(assume_yes: bool, autostart_flag: Option<bool>, pack: Option<&str>)
     );
     let conn = portal::connect(APP_ID)?;
     let (tx, _unused) = std::sync::mpsc::channel::<Event>();
-    let granted = shortcuts::bind(&conn, &linux::bindings(&config), DIALOG_WAIT, tx)?;
+    let (granted, _session) = shortcuts::bind(&conn, &linux::bindings(&config), DIALOG_WAIT, tx)?;
     Typist::open(&conn, &typist::token_file()?, DIALOG_WAIT)?;
     eprintln!("\nAll set. Shortcuts:");
     for (hotkey, label) in [

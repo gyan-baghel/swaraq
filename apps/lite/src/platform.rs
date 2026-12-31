@@ -4,7 +4,7 @@
 //! A platform starts its own threads and reports everything that happens as [`Event`]s on one
 //! channel, so the daemon is a single loop with no knowledge of D-Bus, Win32 or anything else.
 
-use crate::config::PasteKey;
+use crate::config::{Decoding, PasteKey};
 use crate::error::Result;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -36,6 +36,10 @@ pub enum Event {
     Key(Hotkey, KeyEvent),
     /// The user picked a language from the tray menu.
     SetLanguage(String),
+    /// The user chose when text is inserted from the tray menu.
+    SetDecoding(Decoding),
+    /// The user asked the tray menu to change the shortcuts.
+    EditShortcuts,
     /// The user chose Quit from the tray menu, or the session is ending.
     Quit,
 }
@@ -53,11 +57,55 @@ pub enum Status {
     Working,
 }
 
+/// Several pieces of text inserted as one operation: a live dictation. The platform may hold
+/// something for the whole operation (the clipboard) and gives it back in [`InsertStream::finish`].
+pub trait InsertStream {
+    /// Insert the next piece, after the ones before it.
+    fn push(&mut self, text: &str) -> Result<()>;
+    /// Nothing more is coming. Always called, including after a cancel.
+    fn finish(self: Box<Self>);
+}
+
 /// Puts text into the focused application.
 pub trait Inserter: Send + Sync {
     /// Paste `text`. With `restore`, give the clipboard back its previous text afterwards, on
     /// platforms where insertion goes through the clipboard.
     fn paste(&self, text: &str, delay: Duration, key: PasteKey, restore: bool) -> Result<()>;
+
+    /// Start a live insertion. With `restore`, the clipboard's previous text is read once now and
+    /// given back once at [`InsertStream::finish`], on platforms where insertion uses the clipboard.
+    fn begin<'a>(
+        &'a self,
+        delay: Duration,
+        key: PasteKey,
+        restore: bool,
+    ) -> Result<Box<dyn InsertStream + 'a>>;
+}
+
+/// An [`InsertStream`] for platforms that type text directly and so hold nothing between pieces:
+/// every piece is a plain [`Inserter::paste`].
+pub struct PasteEach<'a> {
+    inserter: &'a dyn Inserter,
+    delay: Duration,
+    key: PasteKey,
+}
+
+impl<'a> PasteEach<'a> {
+    pub fn new(inserter: &'a dyn Inserter, delay: Duration, key: PasteKey) -> Self {
+        Self {
+            inserter,
+            delay,
+            key,
+        }
+    }
+}
+
+impl InsertStream for PasteEach<'_> {
+    fn push(&mut self, text: &str) -> Result<()> {
+        self.inserter.paste(text, self.delay, self.key, false)
+    }
+
+    fn finish(self: Box<Self>) {}
 }
 
 /// Messages and the status icon. Every method must be cheap and must never fail loudly: a missing
@@ -67,6 +115,18 @@ pub trait Ui: Send + Sync {
     fn set_status(&self, status: Status);
     /// The language now in use, as a code from the pack (`hi`, `mr`, `ur`).
     fn set_language(&self, code: &str);
+    /// The provisional text of a live dictation, replacing the last one. An empty string clears
+    /// it. Platforms with nowhere to show it ignore it.
+    fn set_partial(&self, _text: &str) {}
+    /// When text is inserted now, so a menu can show it. Platforms without such a menu ignore it.
+    fn set_decoding(&self, _decoding: Decoding) {}
+    /// Open the platform's own editor for the shortcuts. Platforms without one say so, and the
+    /// daemon points the user at the settings file.
+    fn edit_shortcuts(&self) -> Result<()> {
+        Err(crate::error::Error::Other(
+            "this platform has no shortcut editor".into(),
+        ))
+    }
 }
 
 /// A running platform: its events, and the two things it can do for the daemon.

@@ -8,7 +8,7 @@ use super::catalog::Pack;
 use super::source::ModelInput;
 use crate::error::{Error, Result};
 use std::time::{Duration, Instant};
-use tinyasr::{DEFAULT_BEAM, Models, Transcription, Word};
+use tinyasr::{DEFAULT_BEAM, Event, Models, Options, Session, Transcription, Word};
 
 pub const SAMPLE_RATE: u32 = 16_000;
 
@@ -135,9 +135,104 @@ impl Engine {
         })
     }
 
+    /// Start a live recognition: push audio while it arrives, and get back finished sentences
+    /// (to insert) and provisional text (to show). One per dictation; it borrows the engine, so the
+    /// language cannot change while it exists.
+    pub fn live(&self) -> Result<Live<'_>> {
+        self.live_with(Options::default())
+    }
+
+    /// [`Engine::live`] with explicit session settings (the `--low-cpu` flag of `transcribe --live`).
+    pub fn live_with(&self, options: Options) -> Result<Live<'_>> {
+        let session =
+            Session::new(&self.models, self.language, options).map_err(Error::Recognition)?;
+        Ok(Live {
+            session,
+            committed_any: false,
+        })
+    }
+
     fn job(&self) -> Result<Transcription<'_>> {
         Transcription::new(&self.models, self.language, DEFAULT_BEAM).map_err(Error::Recognition)
     }
+}
+
+/// What a live recognition reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveEvent {
+    /// A finished piece that will never change, ready to insert. It already carries the space that
+    /// separates it from the piece before it, when one is needed.
+    Commit(String),
+    /// Provisional text for the part not finished yet. Each one replaces the one before it. Show it,
+    /// never insert it.
+    Partial(String),
+}
+
+/// What a live recognition needs from the recogniser. [`Live`] is the real one; the daemon's tests
+/// use a scripted fake, so the ordering rules can be checked without a model.
+pub trait Recognizer {
+    /// Give it 16 kHz mono audio, of any length.
+    fn push(&mut self, samples: &[f32]) -> Result<Vec<LiveEvent>>;
+    /// The audio has ended: everything still open is finished.
+    fn finish(&mut self) -> Vec<LiveEvent>;
+}
+
+/// A live recognition in progress ([`Engine::live`]).
+pub struct Live<'e> {
+    session: Session<'e>,
+    committed_any: bool,
+}
+
+impl Live<'_> {
+    fn convert(&mut self, events: Vec<Event>) -> Vec<LiveEvent> {
+        let mut out = Vec::new();
+        for event in events {
+            match event {
+                Event::Commit(words) => {
+                    let text = render(&words, self.committed_any);
+                    if !text.trim().is_empty() {
+                        self.committed_any = true;
+                        out.push(LiveEvent::Commit(text));
+                    }
+                }
+                Event::Partial { open, tail } => {
+                    let mut text = render(&open, false);
+                    text.push_str(&render(&tail, !open.is_empty()));
+                    out.push(LiveEvent::Partial(text));
+                }
+                // `Replace` only comes when the `tinypar` formatter is loaded, which we never do;
+                // it could not be applied to text that is already typed anyway.
+                Event::Replace(_) | Event::Eou { .. } => {}
+            }
+        }
+        out
+    }
+}
+
+impl Recognizer for Live<'_> {
+    fn push(&mut self, samples: &[f32]) -> Result<Vec<LiveEvent>> {
+        check(samples)?;
+        let events = self.session.push(samples);
+        Ok(self.convert(events))
+    }
+
+    fn finish(&mut self) -> Vec<LiveEvent> {
+        let events = self.session.finish();
+        self.convert(events)
+    }
+}
+
+/// Words as text. `leading_space` asks for the space that separates this text from what came
+/// before it, unless its first word is one that joins the previous word (Khmer, Chinese).
+fn render(words: &[Word], leading_space: bool) -> String {
+    let mut out = String::new();
+    for (i, word) in words.iter().enumerate() {
+        if !word.join && (i > 0 || leading_space) {
+            out.push(' ');
+        }
+        out.push_str(&word.text);
+    }
+    out
 }
 
 fn check(samples: &[f32]) -> Result<()> {
@@ -207,6 +302,20 @@ mod tests {
         append(&mut out, "");
         append(&mut out, "दो.");
         assert_eq!(out, "एक. दो.");
+    }
+
+    #[test]
+    fn a_later_piece_carries_its_separating_space() {
+        let words = [word("दुनिया", false), word("है", false)];
+        assert_eq!(render(&words, false), "दुनिया है");
+        assert_eq!(render(&words, true), " दुनिया है");
+    }
+
+    #[test]
+    fn a_joined_first_word_takes_no_space() {
+        let words = [word("好", true)];
+        assert_eq!(render(&words, true), "好");
+        assert_eq!(render(&[], true), "");
     }
 
     #[test]

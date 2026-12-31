@@ -9,7 +9,7 @@ use super::permissions;
 use crate::config::PasteKey;
 use crate::error::{Error, Result};
 use crate::macos_pure::{FLAGS_MODIFIERS, KEY_RETURN, KEY_TAB, MAX_UNITS, Piece, pieces};
-use crate::platform::Inserter;
+use crate::platform::{InsertStream, Inserter, PasteEach};
 use crate::triggers::text_strokes;
 use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, EventField};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
@@ -30,6 +30,15 @@ unsafe extern "C" {
 pub struct CgInserter;
 
 impl Inserter for CgInserter {
+    fn begin<'a>(
+        &'a self,
+        delay: Duration,
+        key: PasteKey,
+        _restore: bool,
+    ) -> Result<Box<dyn InsertStream + 'a>> {
+        Ok(Box::new(PasteEach::new(self, delay, key)))
+    }
+
     fn paste(&self, text: &str, _delay: Duration, _key: PasteKey, _restore: bool) -> Result<()> {
         let strokes = text_strokes(text);
         if strokes.is_empty() {

@@ -7,7 +7,7 @@
 use super::portal::{self, DEST, PATH, options, portal_error, request};
 use crate::config::PasteKey;
 use crate::error::{Error, Result};
-use crate::platform::Inserter;
+use crate::platform::{InsertStream, Inserter};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -193,6 +193,17 @@ impl Typist {
         // Read the old clipboard first: once we own the selection it is gone.
         let previous = if restore { self.read_text() } else { None };
 
+        self.paste_once(text, delay, key)?;
+
+        if let Some(previous) = previous {
+            self.put_back(&previous);
+        }
+        Ok(())
+    }
+
+    /// Set the clipboard to `text`, press the paste keys, and wait until the application has asked
+    /// for it. Does not touch what was on the clipboard before.
+    fn paste_once(&self, text: &str, delay: Duration, key: PasteKey) -> Result<()> {
         let before = self.set_text(text)?;
         std::thread::sleep(delay);
         self.press_paste(key)?;
@@ -211,19 +222,19 @@ impl Typist {
                 "the application did not ask for the text; it is on the clipboard, press paste yourself".into(),
             ));
         }
-
-        if let Some(previous) = previous {
-            // The application has taken the text; let it finish before replacing the clipboard.
-            std::thread::sleep(Duration::from_millis(80));
-            match self.set_text(&previous) {
-                Ok(_) => log::debug!(
-                    "clipboard restored ({} characters)",
-                    previous.chars().count()
-                ),
-                Err(e) => log::warn!("could not restore the clipboard: {e}"),
-            }
-        }
         Ok(())
+    }
+
+    /// Give the clipboard its earlier text back, once the application has finished with ours.
+    fn put_back(&self, previous: &str) {
+        std::thread::sleep(Duration::from_millis(80));
+        match self.set_text(previous) {
+            Ok(_) => log::debug!(
+                "clipboard restored ({} characters)",
+                previous.chars().count()
+            ),
+            Err(e) => log::warn!("could not restore the clipboard: {e}"),
+        }
     }
 
     /// Offer `text` as the clipboard. Returns the count of served requests before the change.
@@ -291,9 +302,51 @@ impl Typist {
     }
 }
 
+/// A live dictation: the clipboard's text is read once, every sentence is pasted through the
+/// clipboard, and the old text is put back once at the end.
+struct TypistStream<'a> {
+    typist: &'a Typist,
+    delay: Duration,
+    key: PasteKey,
+    /// The text to give back, if the user wanted that and there was some.
+    previous: Option<String>,
+}
+
+impl InsertStream for TypistStream<'_> {
+    fn push(&mut self, text: &str) -> Result<()> {
+        self.typist.paste_once(text, self.delay, self.key)
+    }
+
+    fn finish(self: Box<Self>) {
+        let Some(previous) = self.previous else {
+            return;
+        };
+        // If the user copied something else while dictating, the clipboard is theirs now: leave it.
+        if self.typist.owns_clipboard.load(Ordering::SeqCst) {
+            self.typist.put_back(&previous);
+        } else {
+            log::debug!("the clipboard changed during the dictation; leaving it");
+        }
+    }
+}
+
 /// Follow clipboard ownership. When someone else copies text, read it straight away, so it can be
 /// put back after a dictation.
 impl Inserter for Typist {
+    fn begin<'a>(
+        &'a self,
+        delay: Duration,
+        key: PasteKey,
+        restore: bool,
+    ) -> Result<Box<dyn InsertStream + 'a>> {
+        Ok(Box::new(TypistStream {
+            typist: self,
+            delay,
+            key,
+            previous: if restore { self.read_text() } else { None },
+        }))
+    }
+
     fn paste(&self, text: &str, delay: Duration, key: PasteKey, restore: bool) -> Result<()> {
         Typist::paste(self, text, delay, key, restore)
     }

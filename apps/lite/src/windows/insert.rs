@@ -6,7 +6,7 @@
 
 use crate::config::PasteKey;
 use crate::error::{Error, Result};
-use crate::platform::Inserter;
+use crate::platform::{InsertStream, Inserter, PasteEach};
 use crate::triggers::{Stroke, text_strokes};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -24,6 +24,15 @@ const MODIFIER_WAIT: Duration = Duration::from_millis(1500);
 pub struct SendInputInserter;
 
 impl Inserter for SendInputInserter {
+    fn begin<'a>(
+        &'a self,
+        delay: Duration,
+        key: PasteKey,
+        _restore: bool,
+    ) -> Result<Box<dyn InsertStream + 'a>> {
+        Ok(Box::new(PasteEach::new(self, delay, key)))
+    }
+
     fn paste(&self, text: &str, _delay: Duration, _key: PasteKey, _restore: bool) -> Result<()> {
         let strokes = text_strokes(text);
         if strokes.is_empty() {

@@ -49,6 +49,9 @@ OPTIONS (transcribe, bench, record, and `run`, `start`, `setup`, `doctor` where 
     --language CODE      Language inside the pack, as `models` shows it (default: `language` in the
                          settings file, else the first language of the pack)
     --incremental        Decode while the audio arrives and report what was ready at the end
+    --live               Recognise as live mode would: report each finished sentence and partial text
+    --realtime           With --live: deliver the audio at the speed it was spoken (default: as fast as possible)
+    --low-cpu            With --live: tinyasr's setting for slower machines
     --chunk-ms MS        Chunk size for --incremental (default: 20)
 
     -h, --help           Show this help
@@ -232,6 +235,12 @@ struct Options {
     /// `--language`, when given.
     language: Option<String>,
     incremental: bool,
+    /// `--live`: recognise the way the daemon's live mode would, and report each event.
+    live: bool,
+    /// `--live --realtime`: deliver audio at the speed it was spoken.
+    realtime: bool,
+    /// `--live --low-cpu`: tinyasr's option for slower machines.
+    low_cpu: bool,
     chunk_ms: usize,
     device: Option<String>,
     save: Option<PathBuf>,
@@ -244,6 +253,9 @@ fn parse_options(args: &[String], input: Input) -> std::result::Result<Options, 
         pack: None,
         language: None,
         incremental: false,
+        live: false,
+        realtime: false,
+        low_cpu: false,
         chunk_ms: 20,
         device: None,
         save: None,
@@ -280,6 +292,9 @@ fn parse_options(args: &[String], input: Input) -> std::result::Result<Options, 
                     .ok_or_else(|| usage("`--chunk-ms` must be a positive number"))?;
             }
             "--incremental" => options.incremental = true,
+            "--live" => options.live = true,
+            "--realtime" => options.realtime = true,
+            "--low-cpu" => options.low_cpu = true,
             "--device" => {
                 mic_only("--device")?;
                 options.device = Some(value("--device")?);
@@ -459,6 +474,10 @@ fn decode(
         )?,
     };
     let load = started.elapsed();
+
+    if options.live {
+        return decode_live(options, &engine, pack, samples);
+    }
 
     let started = Instant::now();
     let (text, incremental) = if options.incremental {
@@ -688,6 +707,118 @@ fn daemon_command(args: &[String]) -> std::result::Result<(), Failure> {
         "`{}` is only available on Linux, Windows and macOS",
         args[0]
     ))))
+}
+
+/// `--live`: push the recording to a live recognition in chunks, as fast as it will go, and report
+/// every event with the audio time it came out at, how long the push took, and how stale the text
+/// was. Then compare the result with decoding the whole recording at once.
+fn decode_live(
+    options: &Options,
+    engine: &Engine,
+    pack: &'static Pack,
+    samples: &[f32],
+) -> std::result::Result<(), Failure> {
+    use crate::asr::engine::{LiveEvent, Recognizer};
+    let seconds = samples.len() as f64 / f64::from(SAMPLE_RATE);
+    // Live mode feeds about 100 ms at a time, so that is the default here.
+    let chunk = SAMPLE_RATE as usize
+        * if options.chunk_ms == 20 {
+            100
+        } else {
+            options.chunk_ms
+        }
+        / 1000;
+    let report = |line: String| eprintln!("{line}");
+    report(format!(
+        "language        {} ({}), {seconds:.2} s of audio, {} ms chunks",
+        engine.language(),
+        pack.id,
+        chunk * 1000 / SAMPLE_RATE as usize
+    ));
+
+    let mut live = engine.live_with(tinyasr::Options {
+        low_cpu: options.low_cpu,
+        ..Default::default()
+    })?;
+    let mut live_text = String::new();
+    let mut last_partial = String::new();
+    let (mut commits, mut partials) = (0usize, 0usize);
+    let (mut slowest, mut total) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+    let mut pushed = 0usize;
+    let mut show = |at: f64, took: std::time::Duration, events: Vec<LiveEvent>| {
+        for event in events {
+            match event {
+                LiveEvent::Commit(text) => {
+                    commits += 1;
+                    eprintln!(
+                        "  {at:>6.2} s  push {:>4} ms  COMMIT   {text}",
+                        took.as_millis()
+                    );
+                    live_text.push_str(&text);
+                    last_partial.clear();
+                }
+                LiveEvent::Partial(text) => {
+                    if text != last_partial {
+                        partials += 1;
+                        eprintln!(
+                            "  {at:>6.2} s  push {:>4} ms  partial  {text}",
+                            took.as_millis()
+                        );
+                        last_partial = text;
+                    }
+                }
+            }
+        }
+    };
+
+    let wall = Instant::now();
+    for block in samples.chunks(chunk.max(1)) {
+        pushed += block.len();
+        if options.realtime {
+            // The audio of this block has only been spoken once its last sample is in.
+            let due = std::time::Duration::from_secs_f64(pushed as f64 / f64::from(SAMPLE_RATE));
+            if let Some(wait) = due.checked_sub(wall.elapsed()) {
+                std::thread::sleep(wait);
+            }
+        }
+        let started = Instant::now();
+        let events = live.push(block)?;
+        let took = started.elapsed();
+        slowest = slowest.max(took);
+        total += took;
+        show(pushed as f64 / f64::from(SAMPLE_RATE), took, events);
+    }
+    let started = Instant::now();
+    let events = live.finish();
+    let finish = started.elapsed();
+    show(seconds, finish, events);
+    drop(show);
+
+    report(format!(
+        "pushing         {:.2} s in total over the audio; slowest push {} ms; finish took {} ms",
+        total.as_secs_f64(),
+        slowest.as_millis(),
+        finish.as_millis()
+    ));
+    report(format!(
+        "events          {commits} commit(s), {partials} distinct partial(s); {:.2} s wall for {seconds:.2} s of audio",
+        wall.elapsed().as_secs_f64()
+    ));
+    if let Some(peak) = peak_memory_bytes() {
+        report(format!("peak memory     {}", mib(peak)));
+    }
+
+    let whole = engine.transcribe(samples)?;
+    let live_text = live_text.trim().to_owned();
+    println!("{live_text}");
+    if live_text == whole {
+        report("on-release      identical to decoding the whole recording at once".into());
+    } else {
+        report(format!(
+            "on-release      DIFFERENT:\n  live        {live_text}\n  on-release  {whole}"
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

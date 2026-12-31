@@ -67,6 +67,8 @@ pub fn bindings(config: &Config) -> Vec<Binding<'_>> {
 struct DesktopUi {
     conn: Connection,
     tray: Option<tray::Tray>,
+    /// The shortcut session, to open the desktop's shortcut editor.
+    shortcuts: zbus::zvariant::OwnedObjectPath,
 }
 
 impl Ui for DesktopUi {
@@ -85,6 +87,24 @@ impl Ui for DesktopUi {
             tray.set_language(code);
         }
     }
+
+    fn set_decoding(&self, decoding: crate::config::Decoding) {
+        if let Some(tray) = &self.tray {
+            tray.set_decoding(decoding);
+        }
+    }
+
+    fn edit_shortcuts(&self) -> Result<()> {
+        shortcuts::configure(&self.conn, &self.shortcuts)
+    }
+
+    fn set_partial(&self, text: &str) {
+        // Provisional text is private: the default log never holds it.
+        log::debug!("partial: {text}");
+        if let Some(tray) = &self.tray {
+            tray.set_partial(text);
+        }
+    }
 }
 
 /// Connect to the desktop: bind the shortcuts, get permission to paste, publish the tray icon.
@@ -97,7 +117,8 @@ pub fn start(
 ) -> Result<Session> {
     let conn = portal::connect(APP_ID)?;
     let (tx, rx) = mpsc::channel::<Event>();
-    let granted = shortcuts::bind(&conn, &bindings(config), dialog_wait, tx.clone())?;
+    let (granted, shortcut_session) =
+        shortcuts::bind(&conn, &bindings(config), dialog_wait, tx.clone())?;
     let typist = Typist::open(&conn, &typist::token_file()?, dialog_wait)?;
 
     let tray = config
@@ -113,7 +134,11 @@ pub fn start(
     Ok(Session {
         events: rx,
         inserter: Arc::new(typist),
-        ui: Arc::new(DesktopUi { conn, tray }),
+        ui: Arc::new(DesktopUi {
+            conn,
+            tray,
+            shortcuts: shortcut_session,
+        }),
         release_silence,
         triggers,
     })

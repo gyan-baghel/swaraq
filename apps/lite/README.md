@@ -232,8 +232,9 @@ to identify the app, and asks the desktop for two permissions (global shortcuts 
 control). GNOME shows a dialog for each; approve both and the app remembers them. Add `--yes` to skip
 the questions, and `--autostart` to start at login.
 
-The shortcuts (all are suggestions: GNOME keeps whichever trigger you approved, and you can change
-them in Settings, Keyboard, Shortcuts):
+The shortcuts (all are suggestions: GNOME keeps whichever trigger you approved). To change them, choose
+**Change shortcuts…** in the tray menu, which asks the desktop to open its own shortcut editor
+(untried on GNOME until the owner tests it; if it does not open, use Settings, Keyboard, Shortcuts):
 
 | Keys                          | What it does                                                        |
 | ----------------------------- | ------------------------------------------------------------------- |
@@ -244,7 +245,10 @@ them in Settings, Keyboard, Shortcuts):
 
 The text goes through the clipboard, then your previous clipboard text is put back.
 
-A **status icon** with a language menu and Quit is published where the desktop has a tray. Plain
+A **status icon** is published where the desktop has a tray. Its menu has the status (with an icon), a
+**Language** drop-down, a **Mode** drop-down (Standard recognises after you let go; Live recognises while
+you speak and is experimental; the choice is remembered like the language), **Change shortcuts…** and Quit.
+The look (colours, corners, spacing) is GNOME's own; we only choose the rows, the labels and the icons. published where the desktop has a tray. Plain
 GNOME has none: it needs the AppIndicator extension, and `doctor` tells you whether a tray host is
 running. Without one, everything else works the same.
 
@@ -258,6 +262,7 @@ swaraq-lite run --pack en-es-it-pt          # another language pack for this run
 swaraq-lite models                          # every pack: size, languages, installed or not
 swaraq-lite models list | install | remove
 swaraq-lite transcribe clip.wav [--language mr]
+swaraq-lite transcribe clip.wav --live --realtime   # what live mode recognises, sentence by sentence
 swaraq-lite bench clip.wav                  # load time, real-time factor, peak memory
 swaraq-lite devices                         # list microphones
 swaraq-lite record --save last.wav          # speak, press Enter, read the text
@@ -300,6 +305,8 @@ every option commented:
 | `tray`              | `true`                 | Publish the status icon, where the desktop has a tray                           |
 | `paste_delay_ms`    | `100`                  | Wait between setting the clipboard and pressing Ctrl+V                          |
 | `notifications`     | `true`                 | Desktop notifications for errors and a missing model                            |
+| `decoding`          | `on-release`           | `live` (experimental) recognises while you speak; the tray menu overrides it    |
+| `partial_text`      | `true`                 | With `live`, show the words not final yet (the tray tooltip on Linux)           |
 
 ### Known limits
 
@@ -315,6 +322,13 @@ every option commented:
   seen it drawn on a real desktop.
 - Cancel stops the result from being pasted; it does not interrupt a recognition already running
   (a typical one takes under half a second).
+- **Live mode (`decoding = "live"`) is experimental.** It recognises while you speak, so a long
+  dictation is ready almost at once when you let go, but it uses roughly seven times the CPU of the
+  default while you speak. The text is **still inserted after you let go**: typing while you hold a
+  shortcut that contains Ctrl or Alt makes GNOME think those keys were released, which ended the hold
+  in the middle of a sentence when per-sentence insertion was tried. Changing language during a live
+  dictation takes effect on the next one. Where the not-final words are shown is limited: Linux uses
+  the tray tooltip (whether GNOME draws it is untested), Windows and macOS show nothing yet.
 - **Packs other than `hi-mr-ur` are lightly tested** (see [Languages](#languages)).
 
 Models go in `~/.local/share/swaraq-lite` (or the platform's equivalent); set `SWARAQ_LITE_DATA` to

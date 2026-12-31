@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type;
-use zbus::zvariant::{ObjectPath, Value};
+use zbus::zvariant::{ObjectPath, OwnedObjectPath, Value};
 
 const IFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
 /// One shortcut to ask the desktop for.
@@ -43,13 +43,14 @@ fn id_of(hotkey: Hotkey) -> &'static str {
 ///
 /// The first time, the desktop shows an approval dialog, so this can take as long as the user does;
 /// after that it answers at once.
-/// Returns what the desktop says each shortcut is now. Events are sent to `events` from then on.
+/// Returns what the desktop says each shortcut is now, and the session that owns them (needed to
+/// open the desktop's shortcut editor later). Events are sent to `events` from then on.
 pub fn bind(
     conn: &Connection,
     bindings: &[Binding<'_>],
     wait: Duration,
     events: Sender<Event>,
-) -> Result<HashMap<Hotkey, String>> {
+) -> Result<(HashMap<Hotkey, String>, OwnedObjectPath)> {
     let (code, results) = request(conn, Duration::from_secs(20), |token| {
         let opts = options(
             token,
@@ -148,7 +149,23 @@ pub fn bind(
             }
         }
     });
-    Ok(triggers)
+    Ok((triggers, OwnedObjectPath::from(session_path)))
+}
+
+/// Ask the desktop to show its own editor for our shortcuts (portal version 2). The desktop owns
+/// the shortcuts, so this is the only way to change them from inside the app. Whether the desktop
+/// implements it is unverified on anything but the error path: it returns an error if it does not.
+pub fn configure(conn: &Connection, session: &ObjectPath<'_>) -> Result<()> {
+    let options: HashMap<&str, Value<'_>> = HashMap::new();
+    conn.call_method(
+        Some(DEST),
+        PATH,
+        Some(IFACE),
+        "ConfigureShortcuts",
+        &(session, "", options),
+    )
+    .map_err(|e| portal_error("opening the shortcut editor", e))?;
+    Ok(())
 }
 
 /// The `trigger_description` of every bound shortcut, by id.

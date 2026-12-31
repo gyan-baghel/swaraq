@@ -29,6 +29,16 @@ All notable changes to Swaraq are recorded here. This project adheres to
   an AppImage and a Flatpak manifest, plus a tag-triggered release workflow. Built and installed in
   containers; none has been tried on a desktop and the workflow has never run on GitHub.
 
+- **Tray menu redesign (Linux):** a status header with an icon, **Language** and **Mode** drop-downs, Change
+  shortcuts… and Quit, each with a symbolic icon of the desktop theme, to match the owner's mock-up
+  (`Tray-Menu.svg`). Unit-tested for its shape; not yet seen on the desktop.
+- **Change shortcuts… in the tray menu (Linux):** asks the desktop's GlobalShortcuts portal (version 2) to open its
+  own shortcut editor. Unit-tested for the menu and the event only; whether GNOME opens an editor is untested.
+- **Live mode (experimental, off by default):** `decoding = "live"` in the settings recognises while you
+  speak, so little is left to do when you let go (the text is inserted after the release); `transcribe --live` shows what it
+  would do for a recording. On Linux the tray menu switches between the two modes and remembers the
+  choice. It has not been tried on a desktop. See `apps/lite/docs/Live-mode-plan.md`.
+
 ### Fixed
 
 - Starting on an account with no `~/.cache` directory failed with "No such file or directory"

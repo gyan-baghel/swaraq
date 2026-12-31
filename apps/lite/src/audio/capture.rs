@@ -10,7 +10,7 @@
 use crate::error::{Error, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, SizedSample};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -57,6 +57,9 @@ fn capture_error(e: cpal::Error) -> Error {
 struct Shared {
     buffer: Mutex<Vec<f32>>,
     max_samples: usize,
+    /// Samples already handed out by `drain`; they count against the cap. Changed only while the
+    /// buffer lock is held.
+    taken: AtomicUsize,
     dropped: AtomicU64,
     /// Set just before `play()`, so `first_audio` measures from the moment recording was asked for.
     played: OnceLock<Instant>,
@@ -122,6 +125,7 @@ impl Capture {
         let shared = Arc::new(Shared {
             buffer: Mutex::new(Vec::with_capacity(rate as usize * max_seconds as usize)),
             max_samples: rate as usize * max_seconds as usize,
+            taken: AtomicUsize::new(0),
             dropped: AtomicU64::new(0),
             played: OnceLock::new(),
             first_audio: OnceLock::new(),
@@ -182,10 +186,26 @@ impl Capture {
         self.rate
     }
 
-    /// Seconds recorded so far.
+    /// Seconds recorded so far, including audio already taken with [`Capture::drain`].
     pub fn elapsed_audio(&self) -> f32 {
-        let n = self.shared.buffer.lock().map_or(0, |b| b.len());
+        let n = self
+            .shared
+            .buffer
+            .lock()
+            .map_or(0, |b| self.shared.taken.load(Ordering::Relaxed) + b.len());
         n as f32 / self.rate as f32
+    }
+
+    /// Take the audio recorded since the last call (at the device's rate), for live mode. The
+    /// `max_seconds` cap still counts everything taken, and [`Capture::stop`] then returns only what
+    /// was not taken.
+    pub fn drain(&self) -> Vec<f32> {
+        take_new(&self.shared)
+    }
+
+    /// Whether the cap was reached, so the rest of the speech was not recorded.
+    pub fn dropped_samples(&self) -> u64 {
+        self.shared.dropped.load(Ordering::Relaxed)
     }
 
     /// Stop and return what was heard.
@@ -216,6 +236,15 @@ impl Capture {
     }
 }
 
+fn take_new(shared: &Shared) -> Vec<f32> {
+    let Ok(mut buffer) = shared.buffer.lock() else {
+        return Vec::new();
+    };
+    let new = std::mem::take(&mut *buffer);
+    shared.taken.fetch_add(new.len(), Ordering::Relaxed);
+    new
+}
+
 /// The audio callback: downmix to mono and append, up to the cap.
 fn push<T>(shared: &Shared, data: &[T], channels: usize)
 where
@@ -228,7 +257,8 @@ where
     let Ok(mut buffer) = shared.buffer.lock() else {
         return;
     };
-    let room = shared.max_samples.saturating_sub(buffer.len());
+    let used = shared.taken.load(Ordering::Relaxed) + buffer.len();
+    let room = shared.max_samples.saturating_sub(used);
     let frames = data.len() / channels;
     let take = frames.min(room);
     for frame in data.chunks_exact(channels).take(take) {
@@ -250,6 +280,7 @@ mod tests {
         Shared {
             buffer: Mutex::new(Vec::new()),
             max_samples: max,
+            taken: AtomicUsize::new(0),
             dropped: AtomicU64::new(0),
             played: OnceLock::from(Instant::now()),
             first_audio: OnceLock::new(),
@@ -279,6 +310,17 @@ mod tests {
         push(&s, &[0.6f32, 0.7], 1);
         assert_eq!(s.buffer.lock().unwrap().len(), 3);
         assert_eq!(s.dropped.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn audio_taken_still_counts_against_the_cap() {
+        let s = shared(4);
+        push(&s, &[0.1f32, 0.2, 0.3], 1);
+        assert_eq!(take_new(&s), vec![0.1, 0.2, 0.3]);
+        assert!(take_new(&s).is_empty());
+        push(&s, &[0.4f32, 0.5, 0.6], 1);
+        assert_eq!(s.buffer.lock().unwrap().len(), 1);
+        assert_eq!(s.dropped.load(Ordering::Relaxed), 2);
     }
 
     #[test]

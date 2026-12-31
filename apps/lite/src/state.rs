@@ -4,7 +4,7 @@
 //! together with the pack it was picked in, so it is never applied to a different pack.
 
 use crate::asr::catalog::Pack;
-use crate::config::Config;
+use crate::config::{Config, Decoding};
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -16,6 +16,9 @@ pub struct State {
     /// had the default pack.
     pub pack: Option<String>,
     pub language: Option<String>,
+    /// How text is inserted, as chosen from the tray menu. It wins over the `decoding` setting
+    /// until the user picks again, and does not depend on the pack.
+    pub decoding: Option<Decoding>,
 }
 
 pub fn state_path() -> Result<PathBuf> {
@@ -25,10 +28,25 @@ pub fn state_path() -> Result<PathBuf> {
 impl State {
     /// The state after choosing `language` in `pack`.
     pub fn chosen(pack: &Pack, language: &str) -> Self {
-        Self {
-            pack: Some(pack.id.to_owned()),
-            language: Some(language.to_owned()),
-        }
+        Self::default().with_language(pack, language)
+    }
+
+    /// This state with `language` chosen in `pack`; the rest is kept.
+    pub fn with_language(mut self, pack: &Pack, language: &str) -> Self {
+        self.pack = Some(pack.id.to_owned());
+        self.language = Some(language.to_owned());
+        self
+    }
+
+    /// This state with the insertion mode chosen; the rest is kept.
+    pub fn with_decoding(mut self, decoding: Decoding) -> Self {
+        self.decoding = Some(decoding);
+        self
+    }
+
+    /// The insertion mode to start in: the one chosen from the tray, else the setting.
+    pub fn start_decoding(&self, config: &Config) -> Decoding {
+        self.decoding.unwrap_or(config.decoding)
     }
 
     /// The remembered language, if it was chosen in `pack` and still exists in it. A language
@@ -135,6 +153,35 @@ mod tests {
         // Even where the same code exists in both packs, a language chosen elsewhere is not used.
         let state = State::chosen(catalog::find("en-fa").unwrap(), "en");
         assert_eq!(state.language_in(english), None);
+    }
+
+    #[test]
+    fn the_insertion_mode_is_remembered_and_wins_over_the_setting() {
+        let live = Config::parse("decoding = \"live\"").unwrap();
+        let plain = Config::default();
+        assert_eq!(State::default().start_decoding(&live), Decoding::Live);
+        assert_eq!(State::default().start_decoding(&plain), Decoding::OnRelease);
+        let chosen = State::default().with_decoding(Decoding::OnRelease);
+        assert_eq!(chosen.start_decoding(&live), Decoding::OnRelease);
+
+        let file = temp("decoding");
+        State::default()
+            .with_decoding(Decoding::Live)
+            .save(&file)
+            .unwrap();
+        assert_eq!(State::load(&file).decoding, Some(Decoding::Live));
+    }
+
+    #[test]
+    fn choosing_a_language_keeps_the_insertion_mode_and_the_other_way_round() {
+        let pack = catalog::find("hi-mr-ur").unwrap();
+        let state = State::default()
+            .with_decoding(Decoding::Live)
+            .with_language(pack, "mr");
+        assert_eq!(state.decoding, Some(Decoding::Live));
+        assert_eq!(state.language.as_deref(), Some("mr"));
+        let state = state.with_decoding(Decoding::OnRelease);
+        assert_eq!(state.language.as_deref(), Some("mr"));
     }
 
     #[test]

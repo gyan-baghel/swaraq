@@ -6,7 +6,7 @@
 
 use crate::asr::catalog::{self, Pack};
 use crate::error::{Error, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Which key combination is sent to paste. Terminals want the second.
@@ -16,6 +16,17 @@ pub enum PasteKey {
     CtrlV,
     #[serde(rename = "ctrl+shift+v")]
     CtrlShiftV,
+}
+
+/// When speech is recognised. The text is inserted after the key is released in both modes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum Decoding {
+    /// Recognise the whole recording when the key is released.
+    #[serde(rename = "on-release")]
+    OnRelease,
+    /// Recognise while speaking, so little is left to do at the release.
+    #[serde(rename = "live")]
+    Live,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -50,6 +61,11 @@ pub struct Config {
     pub paste_delay_ms: u64,
     /// Show desktop notifications for readiness and errors.
     pub notifications: bool,
+    /// When speech is recognised: after the key is released, or while the user speaks (the text is
+    /// inserted after the release either way).
+    pub decoding: Decoding,
+    /// With `decoding = "live"`, show the words that are not final yet where the platform can.
+    pub partial_text: bool,
 }
 
 impl Default for Config {
@@ -68,6 +84,8 @@ impl Default for Config {
             max_seconds: 120,
             paste_delay_ms: 100,
             notifications: true,
+            decoding: Decoding::OnRelease,
+            partial_text: true,
         }
     }
 }
@@ -120,6 +138,15 @@ paste_delay_ms = 100
 
 # Desktop notifications for readiness and errors.
 notifications = true
+
+# When speech is recognised. "on-release" recognises the whole recording after you let go. "live"
+# (experimental) recognises while you speak, so a long dictation is ready almost at once when you let
+# go; the text is still inserted after you let go, not while you hold the shortcut. It uses several
+# times more CPU while you speak. The tray menu switches between the two.
+decoding = "on-release"
+
+# With decoding = "live": show the words that are not final yet, where the platform can show them.
+partial_text = true
 "#;
 
 /// The settings file `setup` writes for `pack`: [`DEFAULT_FILE`] with that pack named in it.
@@ -282,6 +309,16 @@ mod tests {
         ] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn live_decoding_is_opt_in() {
+        assert_eq!(Config::default().decoding, Decoding::OnRelease);
+        assert!(Config::default().partial_text);
+        let c = Config::parse("decoding = \"live\"\npartial_text = false").unwrap();
+        assert_eq!(c.decoding, Decoding::Live);
+        assert!(!c.partial_text);
+        assert!(Config::parse("decoding = \"streaming\"").is_err());
     }
 
     #[test]

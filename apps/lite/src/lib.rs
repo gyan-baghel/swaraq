@@ -17,6 +17,7 @@ pub mod hold;
 pub mod instance;
 #[cfg(target_os = "linux")]
 pub mod linux;
+pub mod live;
 #[cfg(target_os = "macos")]
 pub mod macos;
 // The macOS backend's pure logic (key-code mapping, text pieces, login item text), compiled for
